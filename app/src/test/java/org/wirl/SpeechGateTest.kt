@@ -102,4 +102,24 @@ class SpeechGateTest {
         assertFalse("too long", SpeechGate.typesAsHeard("One two three four five six seven eight nine ten eleven twelve thirteen.", dictionaryHit = false))
         assertFalse("Chinese", SpeechGate.typesAsHeard("试下系咪真系得先", dictionaryHit = false))
     }
+
+    @Test fun aLongAnswerReusingTheSpeakersWordsIsCaught() {
+        // A real report: a long request, answered with a plan that reuses many of its words (only about 41% new).
+        val heard = "I have a bit of a complicated task here, but this is editing for the podcast. Episode 6. Here is the full " +
+            "transcript of the entire podcast. I need you to look through the timestamp and see if there are major sections " +
+            "that need to be Rearranged, and since I'm doing this by hand, I only want to edit things that are high pay off. " +
+            "I need you to recommend Sections that we should change the view. So those are your two tasks."
+        val reply = "I don't have the transcript for Episode 6 yet. Your message describes the two tasks, but the transcript " +
+            "and its timestamps didn't come through. Could you paste the full transcript with timestamps? Once I have it, " +
+            "I'll deliver two things:\n\n1. **Rearrangement recommendations:** Major sections that would work better in a different order."
+        assertTrue(SpeechGate.isReplyToSpeaker(heard, reply))
+        // The same phrases said by the speaker are kept.
+        for ((said, cleaned) in listOf(
+            "could you paste the report into the doc before you send it" to "Could you paste the report into the doc before you send it?",
+            "your message didn't come through can you send it again" to "Your message didn't come through. Can you send it again?",
+            "once I have it I'll deliver the slides to the whole team tomorrow" to "Once I have it, I'll deliver the slides to the whole team tomorrow.",
+        )) {
+            assertFalse(cleaned, SpeechGate.isReplyToSpeaker(said, cleaned))
+        }
+    }
 }

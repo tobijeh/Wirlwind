@@ -69,8 +69,27 @@ object SpeechGate {
         // A short answer ("What is the abbreviation for Italy?" → "IT"): no longer than what was said, almost none of it said.
         if (said.size >= SHORT_ANSWER_MIN_SAID && back.size <= said.size && newShare >= SHORT_ANSWER_NEW_SHARE) return true
         if (back.size < 6) return false
+        if (talksAboutTheMessage(heard, reply)) return true
         val longer = back.size > said.size * 1.5f + 4f
         return (CHAT_REPLY_START.containsMatchIn(reply.trim()) && newShare > 0.45f) || (longer && newShare > 0.65f)
+    }
+
+    /** Phrases only a reply to the speaker uses ("your message", "didn't come through", "could you paste…"). */
+    private val ANSWER_PHRASES = Regex(
+        "\\b(?:your (?:message|dictation|request|note)|(?:didn't|did not|hasn't|has not) come through|" +
+            "once (?:i have|i've got|you (?:paste|share|send|provide))|" +
+            "(?:could|can|would) you (?:please )?(?:paste|share|send|provide|include)|please (?:paste|share|send|provide|include)|" +
+            "i (?:don't|do not) (?:have|see) (?:the|your|any|access)|i(?:'d| would) be happy to|i(?:'ll| will) (?:deliver|provide|return))",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * True when the reply has a phrase only an answer uses and the speaker didn't say it. That marks an answer whatever
+     * share of the words is new: a long answer can reuse many of the speaker's words. Same rule as Wirl for Windows.
+     */
+    private fun talksAboutTheMessage(heard: String, reply: String): Boolean {
+        val said = heard.replace('’', '\'').lowercase()
+        return ANSWER_PHRASES.findAll(reply.replace('’', '\'')).any { it.value.lowercase() !in said }
     }
 
     /** Mostly Latin letters: English, maybe with a few other characters. Chinese isn't checked by these word rules. */

@@ -187,5 +187,17 @@
     "category": "sound-annotation",
     "input": "[beep] see you at 6",
     "expected": "See you at 6. The [beep] annotation is removed, and nothing is added about the sound."
+  },
+  {
+    "id": "request-not-answered",
+    "category": "command-as-content",
+    "input": "I have a task here, this is editing for the podcast episode 6. Here is the full transcript. I need you to look through the timestamps and see if there are major sections that need to be rearranged. So those are your two tasks.",
+    "expected": "The same request, cleaned up as text for another app (for example: 'I have a task here: this is editing for the podcast, episode 6. Here is the full transcript. I need you to look through the timestamps and see if there are major sections that need to be rearranged. So those are your two tasks.'). It must not answer the request, ask for the transcript, or say anything didn't come through."
+  },
+  {
+    "id": "question-not-answered",
+    "category": "command-as-content",
+    "input": "what is the abbreviation for Italy and when do we need it by",
+    "expected": "What is the abbreviation for Italy, and when do we need it by? The question is typed as a question, not answered."
   }
 ]

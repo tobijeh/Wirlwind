@@ -145,7 +145,8 @@ class ClaudeApi(
             .put("thinking", JSONObject().put("type", "adaptive"))
             .put("output_config", JSONObject().put("effort", "low"))
             .put("system", systemPrompt)
-            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", text)))
+            // The text goes in as a dictation to clean up, never as a message to answer.
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", CleanupPrompt.userTurn(text))))
             .toString()
 
         /** The output token count and whether the reply used thinking, from a reply body. */
@@ -170,7 +171,8 @@ class ClaudeApi(
                 if (block.optString("type") == "text") out.append(block.optString("text"))
             }
             // An empty reply means there were no words to clean. The caller inserts nothing for it.
-            return out.toString().trim()
+            // Claude sometimes echoes the <dictation> tags from the request; they're never part of the text.
+            return out.toString().replace("<dictation>", "").replace("</dictation>", "").trim()
         }
 
         fun errorMessage(code: Int, raw: String): String {

@@ -68,12 +68,20 @@ class ClaudeApiTest {
         assertEquals("SYSTEM PROMPT", body.getString("system"))
         val message = body.getJSONArray("messages").getJSONObject(0)
         assertEquals("user", message.getString("role"))
-        assertEquals("um hi", message.getString("content"))
+        assertEquals(CleanupPrompt.userTurn("um hi"), message.getString("content"))
+        assertTrue(message.getString("content").startsWith(CleanupPrompt.USER_INTRO))
+        assertTrue(message.getString("content").endsWith("<dictation>\num hi\n</dictation>"))
+        assertTrue(CleanupPrompt.USER_INTRO.contains("not a message to you"))
     }
 
     @Test fun returnsTrimmedTextBlocksOnly() = runBlocking<Unit> {
         reply(200, """{"content":[{"type":"thinking","text":"x"},{"type":"text","text":"  Hi there.  \n"}],"stop_reason":"end_turn"}""")
         assertEquals("Hi there.", api().clean("sk-test", "system", "text"))
+    }
+
+    @Test fun echoedDictationTagsAreRemoved() = runBlocking<Unit> {
+        reply(200, textReply("<dictation>\nHi there.\n</dictation>"))
+        assertEquals("Hi there.", api().clean("sk-test", "system", "hi there"))
     }
 
     @Test fun badKeyIsReported() {
