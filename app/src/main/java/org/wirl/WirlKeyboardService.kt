@@ -254,11 +254,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         v.showLanguageBadge(if (state == State.RECORDING) prefs.whisperModel.tag else null)
         // The clipboard chip shows only while idle, so the status has room while recording.
         if (state != State.IDLE) v.showClip(null) else refreshClip()
-        v.status.text = message ?: when (state) {
-            State.RECORDING -> getString(R.string.keyboard_listening_slide)
-            State.PROCESSING -> getString(R.string.keyboard_cleaning_up)
-            State.IDLE -> getString(blocked ?: R.string.keyboard_tap_to_dictate)
-        }
+        // Only messages that need attention (a result like "Raw: cleanup failed", or why dictation can't start). Otherwise
+        // the strip stays empty: the button, its pill and its spinner say the rest.
+        v.status.text = message ?: if (state == State.IDLE && blocked != null) getString(blocked) else ""
         // A blocked button says where to fix it: tapping the line opens Wirl.
         v.status.setOnClickListener(
             if (blocked != null && blocked != R.string.keyboard_password_field && state == State.IDLE) {

@@ -65,8 +65,17 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     private val handler = Handler(Looper.getMainLooper())
     private var repeating: Runnable? = null
 
-    /** True while recording: the Wirl button can then be slid left to cancel. */
+    /** The bubble's Slide to cancel pill, shorter: it slides out to the left of the Wirl button while recording. */
+    internal val slideTrack = TextView(context)
+    private val slideTrackBackground = android.graphics.drawable.GradientDrawable()
+
+    /** True while recording: the Wirl button can then be slid left to cancel, along the pill. */
     var recording = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value) showSlideTrack() else hideSlideTrack()
+        }
 
     /** How tall each key is, from Settings › Keyboard. The emoji page follows it, so nothing jumps. */
     var keyHeightDp = KeyboardHeight.DEFAULT_DP.toFloat()
@@ -152,12 +161,50 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         wirlBox.clipChildren = false
         wirlBox.addView(wirlButton, FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or Gravity.START))
         wirlBox.addView(languageBadge, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(13f), Gravity.TOP or Gravity.END))
+        // The pill, drawn as the bubble's: light purple with "‹  Cancel", red once sliding far enough. The button is its knob,
+        // at the right end, and sits on top of it.
+        slideTrack.apply {
+            text = "‹  " + context.getString(R.string.slide_cancel)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            setPadding(dp(12f), 0, size / 2 + dp(6f), 0)
+            maxLines = 1
+            slideTrackBackground.cornerRadius = size / 2f
+            background = slideTrackBackground
+            contentDescription = context.getString(R.string.slide_cancel_desc)
+            visibility = GONE
+        }
+        setTrackArmed(false)
+        val slideArea = FrameLayout(context).apply { clipChildren = false }
+        slideArea.addView(
+            slideTrack,
+            FrameLayout.LayoutParams(dp(KeyboardSlide.TRAVEL_DP) + size, size, Gravity.BOTTOM or Gravity.END).apply { marginEnd = dp(8f) },
+        )
+        slideArea.addView(wirlBox, FrameLayout.LayoutParams(size + dp(8f), size + dp(6f), Gravity.BOTTOM or Gravity.END))
         strip.clipChildren = false
-        strip.addView(wirlBox, LayoutParams(size + dp(8f), size + dp(6f)))
+        strip.addView(slideArea, LayoutParams(dp(KeyboardSlide.TRAVEL_DP) + size + dp(8f), size + dp(6f)))
         wirlButton.setDiameter(size)
         wirlButton.contentDescription = context.getString(R.string.keyboard_wirl_button)
         wirlButton.setOnTouchListener(WirlButtonTouch())
         return strip
+    }
+
+    private fun showSlideTrack() {
+        slideTrack.visibility = VISIBLE
+        slideTrack.pivotX = slideTrack.width.takeIf { it > 0 }?.toFloat() ?: dp(KeyboardSlide.TRAVEL_DP + BUTTON_DP).toFloat()
+        slideTrack.scaleX = 0f
+        slideTrack.animate().scaleX(1f).setDuration(180).start()
+    }
+
+    private fun hideSlideTrack() {
+        setTrackArmed(false)
+        slideTrack.animate().scaleX(0f).setDuration(150).withEndAction { if (!recording) slideTrack.visibility = GONE }.start()
+    }
+
+    /** Armed: the pill turns red, to show that releasing will cancel. As on the bubble. */
+    private fun setTrackArmed(armed: Boolean) {
+        slideTrackBackground.setColor(color(if (armed) R.color.bubble_record else R.color.brand_light))
+        slideTrack.setTextColor(color(if (armed) R.color.white else R.color.brand))
     }
 
     /** Shows the language badge with [tag] on the Wirl button, or hides it (null). */
@@ -368,10 +415,11 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     if (abs(dx) > dp(8f) || abs(dy) > dp(8f)) moved = true
                     if (recording && !swiped && dx < 0 && abs(dx) > abs(dy)) {
                         // The button follows the finger left; past the threshold it ticks once, like the bubble's track.
-                        wirlBox.translationX = maxOf(dx, -dp(KeyboardSlide.CANCEL_DP * 1.5f).toFloat())
+                        wirlBox.translationX = maxOf(dx, -dp(KeyboardSlide.TRAVEL_DP).toFloat())
                         val nowArmed = KeyboardSlide.cancels(dx, dy, dp(KeyboardSlide.CANCEL_DP).toFloat())
                         if (nowArmed != armed) {
                             armed = nowArmed
+                            setTrackArmed(armed)
                             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         }
                     } else if (!swiped && wirlBox.translationX == 0f) {
@@ -386,6 +434,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
                     wirlBox.animate().translationX(0f).setDuration(120).start()
+                    if (armed) setTrackArmed(false)
                     val dx = e.rawX - downX
                     val dy = e.rawY - downY
                     when {
