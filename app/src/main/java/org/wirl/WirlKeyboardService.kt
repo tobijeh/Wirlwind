@@ -127,7 +127,15 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     private fun render() {
         val v = view ?: return
-        if (emojiShown) v.showEmoji(prefs.recentEmoji) else v.showKeys(KeyboardLayouts.rows(page, prefs.keyboardLanguage, field, shift.shifted))
+        if (emojiShown) {
+            v.showEmoji(prefs.recentEmoji)
+        } else {
+            v.showKeys(
+                KeyboardLayouts.rows(page, prefs.keyboardLanguage, field, shift.shifted),
+                shift.mode,
+                KeyboardLayouts.enterAction(currentInputEditorInfo?.imeOptions ?: 0),
+            )
+        }
     }
 
     override fun onKey(action: KeyAction) {
@@ -183,6 +191,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     private fun refreshClip() {
         val v = view ?: return
+        v.setClipboardAvailable(runCatching { clipboard.hasPrimaryClip() }.getOrDefault(false))
         if (state != State.IDLE) return v.showClip(null)
         val clip = recentClip() ?: return v.showClip(null)
         val image = isImage(clip)
@@ -202,8 +211,17 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     /** Pastes the recent clip: text is typed at the cursor; an image goes to the app if it takes images, else the app pastes it. */
     override fun onClipTap() {
+        paste(recentClip() ?: return refreshClip())
+    }
+
+    /** The clipboard button: pastes what's there, however long ago it was copied. */
+    override fun onClipboardTap() {
+        val clip = runCatching { clipboard.primaryClip }.getOrNull()?.takeIf { it.itemCount > 0 } ?: return refreshClip()
+        paste(clip)
+    }
+
+    private fun paste(clip: android.content.ClipData) {
         val ic = currentInputConnection ?: return
-        val clip = recentClip() ?: return refreshClip()
         val item = clip.getItemAt(0)
         if (isImage(clip)) {
             val info = currentInputEditorInfo
@@ -270,6 +288,12 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     private fun openWirl() {
         val intent = if (!micAllowed()) Intent(this, SetupActivity::class.java) else Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_DICTATION)
         startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** A long press on ?123 / ABC: opens Wirl's settings, and puts the keyboard away. A dictation in progress is discarded when it hides. */
+    override fun onSettingsTap() {
+        requestHideSelf(0)
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** Slid left while recording: nothing is typed, as with the bubble's Slide to cancel. */

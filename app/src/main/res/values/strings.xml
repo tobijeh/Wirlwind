@@ -353,6 +353,11 @@
     <string name="setup_keyboard_in_use">The Wirl keyboard is on and chosen</string>
     <string name="keyboard_height_title">Key height</string>
     <string name="keyboard_height_help">Drag to make the keys shorter or taller. Saved as you go; the keyboard uses it next time it opens.</string>
+    <string name="keyboard_open_settings">Open Wirl settings</string>
+    <string name="keyboard_paste_clipboard">Paste from the clipboard</string>
+    <string name="keyboard_abc">ABC</string>
+    <string name="keyboard_back_to_letters">Back to letters</string>
+    <string name="keyboard_emoji_recent">Recently used</string>
     <string name="keyboard_paste_clip">Paste what you copied</string>
     <string name="keyboard_clip_image">Image</string>
     <string name="row_keyboard">Keyboard</string>

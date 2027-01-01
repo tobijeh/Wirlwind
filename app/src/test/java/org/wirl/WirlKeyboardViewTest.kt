@@ -28,6 +28,10 @@ class WirlKeyboardViewTest {
         override fun onWirlSwipe(step: Int) = Unit
         override fun onWirlCancel() = Unit
         override fun onClipTap() = Unit
+        var settingsTapped = false
+        override fun onSettingsTap() { settingsTapped = true }
+        var clipboardTapped = false
+        override fun onClipboardTap() { clipboardTapped = true }
         override fun onLanguageKeyLongPress() = Unit
     }
 
@@ -93,5 +97,65 @@ class WirlKeyboardViewTest {
         assertEquals("Meet at 5", view.clipText.text.toString())
         view.showClip(null)
         assertEquals(View.GONE, view.clipChip.visibility)
+    }
+
+    @Test fun shiftDeleteAndEnterAreIconsThatShowTheirState() {
+        val view = WirlKeyboardView(context, Recorder())
+        fun iconOf(label: String): Int {
+            val key = keyLabeled(view, label)
+            assertTrue("$label is an icon", key is android.widget.ImageView)
+            return org.robolectric.Shadows.shadowOf((key as android.widget.ImageView).drawable).createdFromResId
+        }
+        val rows = KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, false)
+        view.showKeys(rows)
+        assertEquals(R.drawable.ic_keyboard_shift, iconOf(context.getString(R.string.keyboard_shift)))
+        assertEquals(R.drawable.ic_keyboard_delete, iconOf(context.getString(R.string.keyboard_delete)))
+        assertEquals(R.drawable.ic_keyboard_return, iconOf(context.getString(R.string.keyboard_enter)))
+        view.showKeys(rows, ShiftState.Mode.LOCKED, android.view.inputmethod.EditorInfo.IME_ACTION_SEND)
+        assertEquals(R.drawable.ic_keyboard_shift_locked, iconOf(context.getString(R.string.keyboard_shift)))
+        assertEquals(R.drawable.ic_keyboard_send, iconOf(context.getString(R.string.keyboard_enter)))
+        view.showKeys(rows, ShiftState.Mode.ONCE, android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)
+        assertEquals(R.drawable.ic_keyboard_shift_on, iconOf(context.getString(R.string.keyboard_shift)))
+        assertEquals(R.drawable.ic_keyboard_search, iconOf(context.getString(R.string.keyboard_enter)))
+    }
+
+    @Test fun longPressingTheNumbersKeyOpensWirl() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, false))
+        keyLabeled(view, "?123").performLongClick()
+        assertTrue(recorder.settingsTapped)
+    }
+
+    @Test fun theClipboardButtonIsDimmedUntilThereIsSomethingToPaste() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        assertEquals(false, view.clipboardButton.isEnabled)
+        view.setClipboardAvailable(true)
+        assertTrue(view.clipboardButton.isEnabled)
+        view.clipboardButton.performClick()
+        assertTrue(recorder.clipboardTapped)
+    }
+
+    @Test fun holdingALetterShowsItAboveTheKey() {
+        val view = WirlKeyboardView(context, Recorder())
+        view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, false))
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val q = keyLabeled(view, "q")
+        val down = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 5f, 5f, 0)
+        q.dispatchTouchEvent(down)
+        assertEquals("q", view.keyPreview.text.toString())
+        assertTrue("the preview rises above the key", view.keyPreview.bottom <= q.top + (q.parent as View).top + 60)
+        val up = android.view.MotionEvent.obtain(0, 10, android.view.MotionEvent.ACTION_UP, 5f, 5f, 0)
+        q.dispatchTouchEvent(up)
+    }
+
+    @Test fun emojiTabsAreOutlineIcons() {
+        val view = WirlKeyboardView(context, Recorder())
+        view.showEmoji(emptyList())
+        val tabs = (0 until view.emojiTabs.childCount).map { view.emojiTabs.getChildAt(it) }
+        assertEquals("ABC, recent, 9 categories, delete", 12, tabs.size)
+        assertTrue(tabs.drop(1).all { it is android.widget.ImageView })
     }
 }
