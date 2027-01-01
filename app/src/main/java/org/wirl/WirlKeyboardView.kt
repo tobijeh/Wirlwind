@@ -2,6 +2,7 @@ package org.wirl
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Handler
@@ -13,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -114,12 +116,24 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     @SuppressLint("ClickableViewAccessibility")
     private fun keyView(key: Key): View {
         if (key.action == KeyAction.Gap) return View(context)
-        return TextView(context).apply {
-            text = key.label
-            gravity = Gravity.CENTER
-            setTextColor(color(R.color.keyboard_key_text))
-            val long = key.label.length > 1 && key.action is KeyAction.Text && key.label != ".com"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (key.label.length > 2 || long) 15f else 21f)
+        val icon = iconFor(key.action)
+        val view: View = if (icon != null) {
+            // Emoji and language keys are flat outline icons in the label colour, like Gboard's, not coloured emoji.
+            ImageView(context).apply {
+                setImageResource(icon)
+                imageTintList = ColorStateList.valueOf(color(R.color.keyboard_key_text))
+                scaleType = ImageView.ScaleType.CENTER
+            }
+        } else {
+            TextView(context).apply {
+                text = key.label
+                gravity = Gravity.CENTER
+                setTextColor(color(R.color.keyboard_key_text))
+                val long = key.label.length > 1 && key.action is KeyAction.Text && key.label != ".com"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (key.label.length > 2 || long) 15f else 21f)
+            }
+        }
+        return view.apply {
             background = keyBackground(key.function)
             contentDescription = describe(key)
             when (key.action) {
@@ -138,6 +152,13 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 else -> setOnClickListener { tap(it); listener.onKey(key.action) }
             }
         }
+    }
+
+    /** The outline icon drawn on a key in place of its label, or null for a text key. */
+    private fun iconFor(action: KeyAction): Int? = when (action) {
+        KeyAction.Emoji -> R.drawable.ic_keyboard_emoji
+        KeyAction.Language -> R.drawable.ic_keyboard_language
+        else -> null
     }
 
     private fun describe(key: Key): String = when (key.action) {

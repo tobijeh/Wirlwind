@@ -30,12 +30,13 @@ class WirlKeyboardViewTest {
         override fun onLanguageKeyLongPress() = Unit
     }
 
-    private fun keyLabeled(view: WirlKeyboardView, label: String): TextView {
+    private fun keyLabeled(view: WirlKeyboardView, label: String): View {
         for (r in 0 until view.keys.childCount) {
             val row = view.keys.getChildAt(r) as LinearLayout
             for (k in 0 until row.childCount) {
                 val key = row.getChildAt(k)
                 if (key is TextView && key.text.toString() == label) return key
+                if (key.contentDescription?.toString() == label) return key
             }
         }
         error("no key $label")
@@ -47,7 +48,7 @@ class WirlKeyboardViewTest {
         view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted = false))
         assertEquals(5, view.keys.childCount)
         keyLabeled(view, "q").performClick()
-        keyLabeled(view, "🌐").performClick()
+        keyLabeled(view, context.getString(R.string.keyboard_switch_language)).performClick()
         keyLabeled(view, "English").performClick()
         assertEquals(listOf(KeyAction.Text("q"), KeyAction.Language, KeyAction.Space), recorder.keys)
     }
@@ -60,11 +61,20 @@ class WirlKeyboardViewTest {
         assertEquals(View.VISIBLE, view.emojiPage.visibility)
         view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.HEBREW, FieldKind.TEXT, shifted = false))
         assertEquals(View.VISIBLE, view.keys.visibility)
-        assertEquals("ק", keyLabeled(view, "ק").text.toString())
+        assertEquals("ק", (keyLabeled(view, "ק") as TextView).text.toString())
     }
 
     @Test fun androidSeesTheWirlKeyboard() {
         val services = context.packageManager.queryIntentServices(Intent("android.view.InputMethod").setPackage(context.packageName), 0)
         assertTrue(services.any { it.serviceInfo.name == WirlKeyboardService::class.java.name && it.serviceInfo.permission == "android.permission.BIND_INPUT_METHOD" })
+    }
+
+    @Test fun emojiAndLanguageKeysAreOutlineIconsNotColouredEmoji() {
+        val view = WirlKeyboardView(context, Recorder())
+        view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted = false))
+        val emoji = keyLabeled(view, context.getString(R.string.keyboard_emoji))
+        val language = keyLabeled(view, context.getString(R.string.keyboard_switch_language))
+        assertTrue(emoji is android.widget.ImageView)
+        assertTrue(language is android.widget.ImageView)
     }
 }
