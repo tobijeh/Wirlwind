@@ -238,9 +238,9 @@ class ClaudeApiTest {
 
     @Test fun askClaudeSendsTheScreenshotBeforeTheInstruction() = runBlocking<Unit> {
         reply(200, textReply("Yes, see you Friday!"))
-        val turn = EditPrompt.userTurn("reply saying yes but Friday", "", part = false, screenshot = true)
+        val turn = EditPrompt.userTurn("reply saying yes but Friday", "", part = false, images = 1)
         val shot = AskScreenshot.Image("QUJD", "image/jpeg", 706, 1568)
-        api().edit("sk-test", "EDIT SYSTEM", turn, shot)
+        api().edit("sk-test", "EDIT SYSTEM", turn, listOf(shot))
 
         val body = JSONObject(server.takeRequest().body.readUtf8())
         val content = body.getJSONArray("messages").getJSONObject(0).getJSONArray("content")

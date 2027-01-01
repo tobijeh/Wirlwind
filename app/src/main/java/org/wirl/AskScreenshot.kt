@@ -8,8 +8,9 @@ import android.util.Base64
 import java.io.ByteArrayOutputStream
 
 /**
- * The image Ask Claude sends with an instruction: the latest screenshot or copied image ([AskContext]). Read only when Ask
- * is used, sent only with that request, and never saved. It's scaled down so the long side is at most [MAX_SIDE] pixels, which keeps the text readable and the
+ * An image Ask Claude sends with an instruction: a screenshot or copied image from the clipboard ([AskContext]), or the
+ * photo attached with the paperclip. Read only
+ * when Ask is used, sent only with that request, and never saved. It's scaled down so the long side is at most [MAX_SIDE] pixels, which keeps the text readable and the
  * request small.
  */
 object AskScreenshot {
@@ -46,22 +47,51 @@ object AskScreenshot {
 }
 
 /**
- * What Ask Claude may refer to besides the text box: the latest copied text and the latest screenshot or copied image,
- * each from the last [WINDOW_MS]. Both go with every Ask as reference; the prompt tells Claude to use them only when the
- * instruction mentions them ("the screenshot", "what I copied"). Clips marked sensitive and copies made in password fields
- * are never in the history, so they're never sent. Pure logic, so it's tested without a phone.
+ * What Ask Claude may refer to besides the text box: everything on the keyboard's clipboard page, the copies (recent and
+ * pinned) and the screenshots and copied images. It goes with every Ask as reference, newest first; the prompt tells Claude
+ * to use it only when the instruction mentions it ("the screenshot", "what I copied"). To keep Ask quick, pictures go only
+ * from the last [IMAGE_WINDOW_MS], at most [MAX_IMAGES], and copied text at most [MAX_TEXT] characters in all. Clips marked
+ * sensitive and copies made in password fields are never on the clipboard page, so they're never sent. Pure logic, so it's
+ * tested without a phone.
  */
 object AskContext {
-    const val WINDOW_MS = 15 * 60 * 1000L
+    const val IMAGE_WINDOW_MS = 24 * 60 * 60 * 1000L
+    const val MAX_IMAGES = 3
+    const val MAX_TEXT = 8000
 
-    data class Picked(val copied: ClipEntry?, val image: ClipEntry?)
+    data class Picked(val texts: List<ClipEntry>, val images: List<ClipEntry>)
 
-    /** From the clipboard [history] and recent [screenshots]: the newest text, and the newest image of either kind. */
-    fun pick(history: List<ClipEntry>, screenshots: List<ClipEntry>, hidden: Set<String>, now: Long): Picked {
-        fun fresh(e: ClipEntry) = now - e.at in 0..WINDOW_MS
-        val copied = history.filter { it.kind == ClipEntry.Kind.TEXT && !it.text.isNullOrBlank() && fresh(it) }.maxByOrNull { it.at }
-        val images = history.filter { it.kind == ClipEntry.Kind.IMAGE && it.image != null && fresh(it) } +
-            screenshots.filter { it.image != null && it.id !in hidden && fresh(it) }
-        return Picked(copied, images.maxByOrNull { it.at })
+    fun pick(page: ClipHistory.Page, now: Long): Picked {
+        val all = (page.recent + page.pinned).distinctBy { it.id }.sortedByDescending { it.at }
+        val texts = mutableListOf<ClipEntry>()
+        var room = MAX_TEXT
+        for (entry in all) {
+            val text = entry.text?.takeIf { entry.kind == ClipEntry.Kind.TEXT && it.isNotBlank() } ?: continue
+            if (text.length > room) continue
+            texts += entry
+            room -= text.length
+        }
+        val images = all
+            .filter { (it.kind == ClipEntry.Kind.IMAGE || it.kind == ClipEntry.Kind.SCREENSHOT) && it.image != null && now - it.at in 0..IMAGE_WINDOW_MS }
+            .take(MAX_IMAGES)
+        return Picked(texts, images)
+    }
+
+    /** Photos taken in the last [SUGGEST_MS] are offered on the strip for one-tap attaching. */
+    const val SUGGEST_MS = 5 * 60 * 1000L
+
+    /** The photo to suggest: the newest of [photos] from the last [SUGGEST_MS] taken after [seenAt] (the newest already attached, used or removed). */
+    fun suggestion(photos: List<ClipEntry>, seenAt: Long, now: Long): ClipEntry? =
+        photos.filter { now - it.at in 0..SUGGEST_MS && it.at > seenAt }.maxByOrNull { it.at }
+
+    /** How long ago [at] was, for Claude: "just now", "5 minutes ago", "3 hours ago", "2 days ago". */
+    fun age(at: Long, now: Long): String {
+        val minutes = ((now - at).coerceAtLeast(0) / 60_000).toInt()
+        return when {
+            minutes < 1 -> "just now"
+            minutes < 60 -> if (minutes == 1) "1 minute ago" else "$minutes minutes ago"
+            minutes < 48 * 60 -> (minutes / 60).let { if (it == 1) "1 hour ago" else "$it hours ago" }
+            else -> "${minutes / (24 * 60)} days ago"
+        }
     }
 }

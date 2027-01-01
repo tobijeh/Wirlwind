@@ -45,9 +45,9 @@ class ClaudeApi(
         apiKey: String,
         systemPrompt: String,
         userTurn: String,
-        screenshot: AskScreenshot.Image? = null,
+        images: List<AskScreenshot.Image> = emptyList(),
         onTiming: (ClaudeCallTiming) -> Unit = {},
-    ): String = send(apiKey, editRequestBody(systemPrompt, userTurn, screenshot), editClient, onTiming) { parseEditResponse(it) }
+    ): String = send(apiKey, editRequestBody(systemPrompt, userTurn, images), editClient, onTiming) { parseEditResponse(it) }
 
     private val editClient: OkHttpClient by lazy {
         client.newBuilder().callTimeout(EDIT_TIMEOUT_S, TimeUnit.SECONDS).readTimeout(EDIT_TIMEOUT_S, TimeUnit.SECONDS).build()
@@ -178,19 +178,22 @@ class ClaudeApi(
             .toString()
 
         /** An Ask Claude request: the same model and thinking as cleanup, more room for the reply. */
-        fun editRequestBody(systemPrompt: String, userTurn: String, screenshot: AskScreenshot.Image? = null): String {
-            // With a screenshot, the image goes first and the instruction after it, in one user turn.
-            val content: Any = if (screenshot == null) {
+        fun editRequestBody(systemPrompt: String, userTurn: String, images: List<AskScreenshot.Image> = emptyList()): String {
+            // With clipboard pictures, they go first, newest first, and the instruction after them, in one user turn.
+            val content: Any = if (images.isEmpty()) {
                 userTurn
             } else {
-                JSONArray()
-                    .put(
-                        JSONObject().put("type", "image").put(
-                            "source",
-                            JSONObject().put("type", "base64").put("media_type", screenshot.mediaType).put("data", screenshot.base64),
-                        ),
-                    )
-                    .put(JSONObject().put("type", "text").put("text", userTurn))
+                JSONArray().apply {
+                    images.forEach { image ->
+                        put(
+                            JSONObject().put("type", "image").put(
+                                "source",
+                                JSONObject().put("type", "base64").put("media_type", image.mediaType).put("data", image.base64),
+                            ),
+                        )
+                    }
+                    put(JSONObject().put("type", "text").put("text", userTurn))
+                }
             }
             return JSONObject()
                 .put("model", MODEL)

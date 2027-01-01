@@ -53,6 +53,12 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         fun onClipAllowScreenshots() = Unit
         /** A small picture for an image card, delivered on the main thread (null if it can't be read). */
         fun clipThumbnail(entry: ClipEntry, done: (android.graphics.Bitmap?) -> Unit) = done(null)
+        /** The paperclip was tapped: open or close the photos page. */
+        fun onAttachTap() = Unit
+        /** A photo on the photos page was tapped: attach it to the next Ask. */
+        fun onAttachPick(entry: ClipEntry) = Unit
+        /** The photo chip was tapped: attach the suggested photo, or remove the attached one. */
+        fun onAttachChipTap() = Unit
         /** The Ask pill was tapped (or let go after a hold): speak an instruction for Claude about the text, or send it. */
         fun onAskTap()
         /** The undo button was tapped: take back Wirl's last change (dictated text, or Claude's edit). */
@@ -105,6 +111,19 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     private var enterAction: Int? = null
 
     /** A recently copied text or image: tap to paste it (Gboard's clipboard chip). Hidden when there's nothing recent. */
+    /** The paperclip: attach a recent photo (not part of the clipboard) for Ask. */
+    internal val attachButton = ImageView(context)
+    /** The photo on the strip: a suggested one (tap attaches it) or the attached one (tap removes it). */
+    internal val attachChip = LinearLayout(context)
+    private val attachThumb = ImageView(context)
+    internal val attachText = TextView(context)
+    private val attachIcon = ImageView(context)
+    /** Whether the card page is showing photos to attach rather than the clipboard. */
+    internal var attachMode = false
+        private set
+    /** Whether the clipboard or photos page is showing, and whether a photo is attached: they tint the buttons. */
+    private var pageOpen = false
+    private var attachedNow = false
     internal val clipChip = LinearLayout(context)
     internal val clipThumb = android.widget.ImageView(context)
     internal val clipText = TextView(context)
@@ -174,6 +193,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         }
         stripIcon(clipboardButton, R.drawable.ic_keyboard_clipboard, R.string.keyboard_clipboard_open) { listener.onClipboardTap() }
         stripStart.addView(clipboardButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
+        stripIcon(attachButton, R.drawable.ic_keyboard_attach, R.string.keyboard_attach_open) { listener.onAttachTap() }
+        stripStart.addView(attachButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
         stripIcon(cancelButton, R.drawable.ic_keyboard_close, R.string.keyboard_cancel) { listener.onCancelTap() }
         // ✕ is a small grey disc, so it reads as a button at a glance.
         cancelButton.alpha = 1f
@@ -219,6 +240,36 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         }
         clipChip.addView(clipText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         stripStart.addView(clipChip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        attachChip.apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4f), dp(4f), dp(8f), dp(4f))
+            background = rounded(R.color.keyboard_key, 14f)
+            visibility = GONE
+            setOnClickListener { tap(this); listener.onAttachChipTap() }
+        }
+        attachThumb.apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) =
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(4f).toFloat())
+            }
+            visibility = GONE
+        }
+        attachChip.addView(attachThumb, LayoutParams(dp(24f), dp(24f)).apply { marginEnd = dp(6f) })
+        attachText.apply {
+            setTextColor(color(R.color.keyboard_key_text))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            maxLines = 1
+        }
+        attachChip.addView(attachText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        attachIcon.apply {
+            imageTintList = ColorStateList.valueOf(color(R.color.keyboard_key_text))
+            alpha = ICON_ALPHA
+        }
+        attachChip.addView(attachIcon, LayoutParams(dp(16f), dp(16f)).apply { marginStart = dp(4f) })
+        stripStart.addView(attachChip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = dp(4f) })
         stripStart.addView(status, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         stripStart.orientation = HORIZONTAL
         stripStart.gravity = Gravity.CENTER_VERTICAL
@@ -310,6 +361,32 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     fun showCancel(shown: Boolean) {
         cancelButton.visibility = if (shown) VISIBLE else GONE
         clipboardButton.visibility = if (shown) GONE else VISIBLE
+        attachButton.visibility = if (shown) GONE else VISIBLE
+    }
+
+    /**
+     * Shows the photo chip: the attached photo ([attached]: its [thumbnail] and a ✕, tap removes it) or a suggested one (its
+     * [thumbnail] and [label], tap attaches it); or hides it (null).
+     */
+    fun showAttachment(label: String?, thumbnail: android.graphics.Bitmap? = null, attached: Boolean = false) {
+        attachChip.visibility = if (label == null) GONE else VISIBLE
+        attachText.text = label.orEmpty()
+        // Attached: just the picture and a ✕, to leave the strip room. Suggested: the picture and its word, tap to attach.
+        attachText.visibility = if (attached) GONE else VISIBLE
+        attachIcon.visibility = if (attached) VISIBLE else GONE
+        attachThumb.setImageBitmap(thumbnail)
+        attachThumb.visibility = if (thumbnail == null) GONE else VISIBLE
+        attachIcon.setImageResource(R.drawable.ic_keyboard_close)
+        attachChip.contentDescription = context.getString(if (attached) R.string.keyboard_attach_remove else R.string.keyboard_attach_suggest)
+        attachChip.background = rounded(if (attached) R.color.keyboard_key_function else R.color.keyboard_key, 14f)
+        attachedNow = attached && label != null
+        tintPageButtons()
+    }
+
+    /** The clipboard button is accent-tinted while its page is open; the paperclip while the photos page is open or a photo is attached. */
+    private fun tintPageButtons() {
+        clipboardButton.imageTintList = ColorStateList.valueOf(color(if (pageOpen && !attachMode) R.color.settings_accent else R.color.keyboard_key_text))
+        attachButton.imageTintList = ColorStateList.valueOf(color(if ((pageOpen && attachMode) || attachedNow) R.color.settings_accent else R.color.keyboard_key_text))
     }
 
     /** Dims the Say pill when dictation can't start here. */
@@ -774,7 +851,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
     /** The clipboard button is accent-tinted while its page is open, like the open emoji tab. */
     private fun showClipboardOpen(open: Boolean) {
-        clipboardButton.imageTintList = ColorStateList.valueOf(color(if (open) R.color.settings_accent else R.color.keyboard_key_text))
+        pageOpen = open
+        tintPageButtons()
     }
 
     /** The card whose Pin / Delete actions are showing (after a long press), if any. */
@@ -785,13 +863,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
      * screenshots can't be read yet, a card offers to allow them ([screenshotsAllowed]).
      */
     fun showClipboard(page: ClipHistory.Page, screenshotsAllowed: Boolean) {
-        stopRepeat()
-        hidePreview()
-        keys.visibility = GONE
-        emojiPage.visibility = GONE
-        clipPage.visibility = VISIBLE
-        showClipboardOpen(true)
-        clipActionsFor = null
+        attachMode = false
         val rows = mutableListOf<ClipRow>()
         if (page.isEmpty) rows += ClipRow.Note(context.getString(R.string.keyboard_clipboard_empty))
         page.recent.forEach { rows += ClipRow.Card(it) }
@@ -800,6 +872,33 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             rows += ClipRow.Header(context.getString(R.string.keyboard_clipboard_pinned))
             page.pinned.forEach { rows += ClipRow.Card(it) }
         }
+        showCards(rows)
+    }
+
+    /**
+     * Shows the photos page in place of the keys: recent camera photos, newest first (photos aren't part of the clipboard).
+     * A tap attaches one to the next Ask. Without the photos permission ([allowed]), a card offers to allow it.
+     */
+    fun showAttach(photos: List<ClipEntry>, allowed: Boolean) {
+        attachMode = true
+        val rows = mutableListOf<ClipRow>()
+        when {
+            !allowed -> rows += ClipRow.Allow
+            photos.isEmpty() -> rows += ClipRow.Note(context.getString(R.string.keyboard_attach_empty))
+            else -> rows += ClipRow.Header(context.getString(R.string.keyboard_attach_photos))
+        }
+        photos.forEach { rows += ClipRow.Card(it) }
+        showCards(rows)
+    }
+
+    private fun showCards(rows: List<ClipRow>) {
+        stopRepeat()
+        hidePreview()
+        keys.visibility = GONE
+        emojiPage.visibility = GONE
+        clipPage.visibility = VISIBLE
+        showClipboardOpen(true)
+        clipActionsFor = null
         val layout = GridLayoutManager(context, 2)
         layout.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int = if (rows[position] is ClipRow.Card) 1 else 2
@@ -870,7 +969,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 setMargins(dp(3f), dp(6f), dp(3f), dp(3f))
             }
             addView(TextView(context).apply {
-                text = context.getString(R.string.keyboard_clipboard_screenshots_off)
+                text = context.getString(if (attachMode) R.string.keyboard_attach_allow_text else R.string.keyboard_clipboard_screenshots_off)
                 setTextColor(color(R.color.settings_text_secondary))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
@@ -902,6 +1001,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 ClipEntry.Kind.TEXT -> entry.text.orEmpty()
                 ClipEntry.Kind.IMAGE -> context.getString(R.string.keyboard_clip_image)
                 ClipEntry.Kind.SCREENSHOT -> context.getString(R.string.keyboard_clip_screenshot)
+                ClipEntry.Kind.PHOTO -> context.getString(R.string.keyboard_clip_photo)
             }
             card.contentDescription = describe
             if (entry.kind == ClipEntry.Kind.TEXT) {
@@ -950,6 +1050,12 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                         listener.onClipItemDelete(entry)
                     }, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
                 }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            }
+            if (attachMode) {
+                // The photos page: a tap attaches the photo to the next Ask. No pin or delete here.
+                card.setOnClickListener { tap(it); listener.onAttachPick(entry) }
+                card.setOnLongClickListener(null)
+                return
             }
             card.setOnClickListener {
                 tap(it)

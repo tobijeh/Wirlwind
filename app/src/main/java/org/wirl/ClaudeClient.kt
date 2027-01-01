@@ -48,15 +48,16 @@ object ClaudeClient {
 
     /**
      * Ask Claude: carries out the spoken [instruction] on [text] (the field's text, or the selected [part] of it) and
-     * returns the text to put in its place. [screenshot] and [copied] are the latest screenshot and copy ([AskContext]). Throws [CleanupException] with a message for the user.
+     * returns the text to put in its place. [images] and [clipboard] are what's on the clipboard page ([AskContext]); [photo] is the one attached with the paperclip. Throws [CleanupException] with a message for the user.
      */
     suspend fun edit(
         context: Context,
         instruction: String,
         text: String,
         part: Boolean,
-        screenshot: AskScreenshot.Image? = null,
-        copied: String? = null,
+        images: List<AskScreenshot.Image> = emptyList(),
+        clipboard: List<String> = emptyList(),
+        photo: AskScreenshot.Image? = null,
         onTiming: (ClaudeCallTiming) -> Unit = {},
     ): String = withContext(Dispatchers.IO) {
         val prefs = Prefs(context)
@@ -67,7 +68,7 @@ object ClaudeClient {
         }
         if (key.isBlank()) throw CleanupException("Add your API key in Wirl")
         val system = EditPrompt.build(prefs.styleNotes, DictionaryRepository.get(context).entries.value, text, instruction)
-        ClaudeApi().edit(key, system, EditPrompt.userTurn(instruction, text, part, screenshot != null, copied), screenshot, onTiming)
+        ClaudeApi().edit(key, system, EditPrompt.userTurn(instruction, text, part, images.size, clipboard, photo != null), listOfNotNull(photo) + images, onTiming)
     }
 
     /** Opens the connection to Claude in the background, so the first dictation doesn't pay for the handshake. */
