@@ -105,10 +105,10 @@ class Prefs(context: Context) {
         get() = KeyboardLanguage.entries.firstOrNull { it.name == plain.getString(KEY_KEYBOARD_LANGUAGE, null) } ?: KeyboardLanguage.ENGLISH
         set(value) = plain.edit().putString(KEY_KEYBOARD_LANGUAGE, value.name).apply()
 
-    /** How tall the Wirl keyboard's keys are: short, normal or tall (Settings › Dictation). */
-    var keyboardHeight: KeyboardHeight
-        get() = KeyboardHeight.entries.firstOrNull { it.name == plain.getString(KEY_KEYBOARD_HEIGHT, null) } ?: KeyboardHeight.NORMAL
-        set(value) = plain.edit().putString(KEY_KEYBOARD_HEIGHT, value.name).apply()
+    /** How tall the Wirl keyboard's keys are, in dp (the slider on Settings › Keyboard). */
+    var keyboardKeyDp: Int
+        get() = KeyboardHeight.clamp(plain.getInt(KEY_KEYBOARD_HEIGHT, KeyboardHeight.DEFAULT_DP))
+        set(value) = plain.edit().putInt(KEY_KEYBOARD_HEIGHT, KeyboardHeight.clamp(value)).apply()
 
     /** Emoji recently typed on the Wirl keyboard, most recent first. Not a setting, so Reset to defaults keeps it. */
     var recentEmoji: List<String>

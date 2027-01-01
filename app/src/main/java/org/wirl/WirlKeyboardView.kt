@@ -38,7 +38,6 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         fun onWirlSwipe(step: Int)
         /** The Wirl button slid left while recording: cancel, as on the bubble. */
         fun onWirlCancel()
-        fun onLanguageLabelTap()
         /** A long press on 🌐: the system keyboard picker. */
         fun onLanguageKeyLongPress()
     }
@@ -48,7 +47,6 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
     val wirlButton = BubbleView(context)
     internal val status = TextView(context)
-    internal val languageLabel = TextView(context)
     internal val keys = LinearLayout(context)
     internal val emojiPage = LinearLayout(context)
     private val emojiGrid = RecyclerView(context)
@@ -60,7 +58,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     var recording = false
 
     /** How tall each key is, from Settings › Keyboard. The emoji page follows it, so nothing jumps. */
-    var keyHeightDp = KeyboardHeight.NORMAL.keyDp
+    var keyHeightDp = KeyboardHeight.DEFAULT_DP.toFloat()
         set(value) {
             field = value
             emojiPage.layoutParams = emojiPage.layoutParams?.apply { height = dp(keysAreaDp(value)) }
@@ -80,7 +78,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         addView(emojiPage, LayoutParams(LayoutParams.MATCH_PARENT, dp(keysAreaDp(keyHeightDp))))
     }
 
-    /** The strip above the keys, as thin as Gboard's: the status line, the language label, and the Wirl button on the right. */
+    /** The strip above the keys, as thin as Gboard's: the status line (with the dictation language), and the Wirl button on the right. */
     private fun buildStrip(): View {
         val strip = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -95,17 +93,6 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             setPadding(dp(8f), 0, dp(8f), 0)
         }
         strip.addView(status, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        languageLabel.apply {
-            setTextColor(color(R.color.keyboard_key_text))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            gravity = Gravity.CENTER
-            minWidth = dp(36f)
-            setPadding(dp(8f), dp(3f), dp(8f), dp(3f))
-            background = rounded(R.color.keyboard_key_function, 12f)
-            contentDescription = context.getString(R.string.keyboard_language_label)
-            setOnClickListener { tap(this); listener.onLanguageLabelTap() }
-        }
-        strip.addView(languageLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8f) })
         // On the right, like Gboard's microphone, so sliding it left to cancel has room, as with the bubble.
         val size = dp(BUTTON_DP)
         strip.addView(wirlButton, LayoutParams(size, size))
@@ -224,7 +211,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         emojiGrid.layoutManager = GridLayoutManager(context, EMOJI_COLUMNS)
         emojiPage.addView(emojiGrid, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         emojiTabs.orientation = HORIZONTAL
-        emojiPage.addView(emojiTabs, LayoutParams(LayoutParams.MATCH_PARENT, dp(KeyboardHeight.NORMAL.keyDp + 6f)))
+        emojiPage.addView(emojiTabs, LayoutParams(LayoutParams.MATCH_PARENT, dp(KeyboardHeight.DEFAULT_DP + 6f)))
     }
 
     /** Shows the emoji page: [recent] first when there are any, otherwise the first category. */
@@ -310,8 +297,6 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     if (recording && !swiped && dx < 0 && abs(dx) > abs(dy)) {
                         // The button follows the finger left; past the threshold it ticks once, like the bubble's track.
                         v.translationX = maxOf(dx, -dp(KeyboardSlide.CANCEL_DP * 1.5f).toFloat())
-                        // The language label fades while the button slides over its place.
-                        languageLabel.alpha = 0f
                         val nowArmed = KeyboardSlide.cancels(dx, dy, dp(KeyboardSlide.CANCEL_DP).toFloat())
                         if (nowArmed != armed) {
                             armed = nowArmed
@@ -328,7 +313,6 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.animate().scaleX(1f).scaleY(1f).translationX(0f).setDuration(120).start()
-                    languageLabel.animate().alpha(1f).setDuration(120).start()
                     val dx = e.rawX - downX
                     val dy = e.rawY - downY
                     when {

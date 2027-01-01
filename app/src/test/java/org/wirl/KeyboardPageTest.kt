@@ -25,11 +25,11 @@ class KeyboardPageTest {
     @Before fun setUp() {
         Prefs.secureFactory = { app -> app.getSharedPreferences("test_secure", Context.MODE_PRIVATE) }
         Prefs(context).setupShown = true
-        Prefs(context).keyboardHeight = KeyboardHeight.NORMAL
+        Prefs(context).keyboardKeyDp = KeyboardHeight.DEFAULT_DP
     }
 
     @After fun tearDown() {
-        Prefs(context).keyboardHeight = KeyboardHeight.NORMAL
+        Prefs(context).keyboardKeyDp = KeyboardHeight.DEFAULT_DP
         Prefs.secureFactory = savedFactory
     }
 
@@ -42,8 +42,12 @@ class KeyboardPageTest {
                 assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.pageKeyboard).visibility)
                 assertEquals("The Wirl keyboard is off.", activity.findViewById<TextView>(R.id.keyboardState).text.toString())
                 assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.keyboardTurnOn).visibility)
-                activity.findViewById<View>(R.id.keyboardHeightTall).performClick()
-                assertEquals(KeyboardHeight.TALL, Prefs(context).keyboardHeight)
+                val slider = activity.findViewById<com.google.android.material.slider.Slider>(R.id.keyboardHeight)
+                assertEquals(48f, slider.value)
+                val preview = activity.findViewById<android.widget.LinearLayout>(R.id.keyboardHeightPreview)
+                assertEquals("a preview row of keys", 10, preview.childCount)
+                Prefs(context).keyboardKeyDp = 56
+                assertEquals(56, Prefs(context).keyboardKeyDp)
                 activity.findViewById<View>(R.id.backKeyboard).performClick()
                 assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.pageHome).visibility)
             }

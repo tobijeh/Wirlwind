@@ -331,7 +331,7 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * The Keyboard page: switch the Wirl keyboard on, then choose it (as on Setup), and its key height: short, normal or
-     * tall, saved as you tap and used the next time the keyboard opens.
+     * tall (a slider, with a preview row of keys), saved as you go and used the next time the keyboard opens.
      */
     private fun setupKeyboardPage() {
         binding.keyboardTurnOn.setOnClickListener {
@@ -341,14 +341,37 @@ class MainActivity : AppCompatActivity() {
                 startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS))
             }
         }
-        val buttons = mapOf(
-            KeyboardHeight.SHORT to R.id.keyboardHeightShort,
-            KeyboardHeight.NORMAL to R.id.keyboardHeightNormal,
-            KeyboardHeight.TALL to R.id.keyboardHeightTall,
-        )
-        binding.keyboardHeight.check(buttons.getValue(prefs.keyboardHeight))
-        binding.keyboardHeight.addOnButtonCheckedListener { _, id, checked ->
-            if (checked) buttons.entries.firstOrNull { it.value == id }?.let { prefs.keyboardHeight = it.key }
+        binding.keyboardHeight.value = prefs.keyboardKeyDp.toFloat()
+        showKeyHeightPreview(prefs.keyboardKeyDp)
+        binding.keyboardHeight.addOnChangeListener { _, value, fromUser ->
+            if (!fromUser) return@addOnChangeListener
+            prefs.keyboardKeyDp = value.toInt()
+            showKeyHeightPreview(value.toInt())
+        }
+    }
+
+    /** A row of keys at [keyDp], drawn like the keyboard's, so the height can be judged here. */
+    private fun showKeyHeightPreview(keyDp: Int) {
+        val row = binding.keyboardHeightPreview
+        val density = resources.displayMetrics.density
+        row.removeAllViews()
+        for (letter in "qwertyuiop") {
+            row.addView(
+                android.widget.TextView(this).apply {
+                    text = letter.toString()
+                    gravity = android.view.Gravity.CENTER
+                    setTextColor(getColor(R.color.keyboard_key_text))
+                    textSize = 18f
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = 8 * density
+                        setColor(getColor(R.color.keyboard_key))
+                    }
+                },
+                android.widget.LinearLayout.LayoutParams(0, (keyDp * density).toInt(), 1f).apply {
+                    val m = (3 * density).toInt()
+                    setMargins(m, m, m, m)
+                },
+            )
         }
     }
 

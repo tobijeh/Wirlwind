@@ -177,11 +177,9 @@
             <LinearLayout style="@style/Wirl_CardBody">
                 <TextView style="@style/Wirl_Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/keyboard_height_title"/>
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="@string/keyboard_height_help" android:textSize="14sp" android:textColor="@color/settings_text_secondary"/>
-                <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/keyboardHeight" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" app:singleSelection="true" app:selectionRequired="true">
-                    <com.google.android.material.button.MaterialButton android:id="@+id/keyboardHeightShort" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/keyboard_height_short"/>
-                    <com.google.android.material.button.MaterialButton android:id="@+id/keyboardHeightNormal" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/keyboard_height_normal"/>
-                    <com.google.android.material.button.MaterialButton android:id="@+id/keyboardHeightTall" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/keyboard_height_tall"/>
-                </com.google.android.material.button.MaterialButtonToggleGroup>
+                <!-- A row of keys that grows and shrinks with the slider, so the height can be judged before opening the keyboard. -->
+                <LinearLayout android:id="@+id/keyboardHeightPreview" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="horizontal" android:background="@color/keyboard_bg" android:padding="4dp"/>
+                <com.google.android.material.slider.Slider android:id="@+id/keyboardHeight" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:valueFrom="38" android:valueTo="62" android:stepSize="1" app:tickVisible="false" android:contentDescription="@string/keyboard_height_title"/>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>

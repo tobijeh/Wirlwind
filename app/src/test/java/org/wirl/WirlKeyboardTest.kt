@@ -130,8 +130,10 @@ class WirlKeyboardTest {
         assertFalse("mostly up is a language switch", KeyboardSlide.cancels(-110f, -120f, 100f))
     }
 
-    @Test fun keyHeightsGoShortNormalTall() {
-        assertEquals(48f, KeyboardHeight.NORMAL.keyDp)
-        assertTrue(KeyboardHeight.SHORT.keyDp < KeyboardHeight.NORMAL.keyDp && KeyboardHeight.NORMAL.keyDp < KeyboardHeight.TALL.keyDp)
+    @Test fun keyHeightStaysWithinTheSlider() {
+        assertEquals(48, KeyboardHeight.DEFAULT_DP)
+        assertEquals(KeyboardHeight.MIN_DP, KeyboardHeight.clamp(10))
+        assertEquals(KeyboardHeight.MAX_DP, KeyboardHeight.clamp(200))
+        assertEquals(50, KeyboardHeight.clamp(50))
     }
 }

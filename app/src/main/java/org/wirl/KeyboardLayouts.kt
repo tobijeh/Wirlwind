@@ -58,8 +58,14 @@ enum class KeyboardLanguage(val spaceLabel: String) { ENGLISH("English"), HEBREW
 
 enum class KeyboardPage { LETTERS, SYMBOLS, MORE_SYMBOLS }
 
-/** How tall the Wirl keyboard's keys are (Settings › Dictation). Normal matches Gboard's default. */
-enum class KeyboardHeight(val keyDp: Float) { SHORT(42f), NORMAL(48f), TALL(54f) }
+/** How tall the Wirl keyboard's keys can be, in dp (the slider on Settings › Keyboard). 48 matches Gboard's default. */
+object KeyboardHeight {
+    const val MIN_DP = 38
+    const val MAX_DP = 62
+    const val DEFAULT_DP = 48
+
+    fun clamp(dp: Int): Int = dp.coerceIn(MIN_DP, MAX_DP)
+}
 
 /**
  * Slide to cancel on the Wirl keyboard, as on the bubble: while recording, sliding the Wirl button left far enough,
