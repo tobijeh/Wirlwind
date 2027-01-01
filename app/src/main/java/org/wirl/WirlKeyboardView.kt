@@ -2,6 +2,7 @@ package org.wirl
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Handler
@@ -13,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -34,7 +36,10 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         fun onWirlTap()
         /** A swipe up (1) or down (-1) on the Wirl button: the next or previous language. */
         fun onWirlSwipe(step: Int)
-        fun onLanguageLabelTap()
+        /** The Wirl button slid left while recording: cancel, as on the bubble. */
+        fun onWirlCancel()
+        /** The clipboard chip was tapped: paste what was copied. */
+        fun onClipTap()
         /** A long press on 🌐: the system keyboard picker. */
         fun onLanguageKeyLongPress()
     }
@@ -43,14 +48,41 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     private fun color(id: Int) = ContextCompat.getColor(context, id)
 
     val wirlButton = BubbleView(context)
+
+    /** The dictation language on the Wirl button's corner while recording (EN, 粵…), like Gboard's microphone badge. */
+    internal val languageBadge = TextView(context)
+    private val wirlBox = FrameLayout(context)
+
+    /** A recently copied text or image: tap to paste it (Gboard's clipboard chip). Hidden when there's nothing recent. */
+    internal val clipChip = LinearLayout(context)
+    internal val clipThumb = android.widget.ImageView(context)
+    internal val clipText = TextView(context)
     internal val status = TextView(context)
-    internal val languageLabel = TextView(context)
     internal val keys = LinearLayout(context)
     internal val emojiPage = LinearLayout(context)
     private val emojiGrid = RecyclerView(context)
     private val emojiTabs = LinearLayout(context)
     private val handler = Handler(Looper.getMainLooper())
     private var repeating: Runnable? = null
+
+    /** The bubble's Slide to cancel pill, shorter: it slides out to the left of the Wirl button while recording. */
+    internal val slideTrack = TextView(context)
+    private val slideTrackBackground = android.graphics.drawable.GradientDrawable()
+
+    /** True while recording: the Wirl button can then be slid left to cancel, along the pill. */
+    var recording = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value) showSlideTrack() else hideSlideTrack()
+        }
+
+    /** How tall each key is, from Settings › Keyboard. The emoji page follows it, so nothing jumps. */
+    var keyHeightDp = KeyboardHeight.DEFAULT_DP.toFloat()
+        set(value) {
+            field = value
+            emojiPage.layoutParams = emojiPage.layoutParams?.apply { height = dp(keysAreaDp(value)) }
+        }
 
     init {
         orientation = VERTICAL
@@ -63,39 +95,130 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         addView(keys, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         buildEmojiPage()
         emojiPage.visibility = GONE
-        addView(emojiPage, LayoutParams(LayoutParams.MATCH_PARENT, dp(KEYS_AREA_DP)))
+        addView(emojiPage, LayoutParams(LayoutParams.MATCH_PARENT, dp(keysAreaDp(keyHeightDp))))
     }
 
+    /** The strip above the keys, as thin as Gboard's: the status line (with the dictation language), and the Wirl button on the right. */
     private fun buildStrip(): View {
         val strip = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8f), 0, dp(6f), 0)
+        }
+        status.apply {
+            setTextColor(color(R.color.settings_text_secondary))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(8f), 0, dp(8f), 0)
         }
+        clipChip.apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8f), dp(4f), dp(10f), dp(4f))
+            background = rounded(R.color.keyboard_key, 14f)
+            contentDescription = context.getString(R.string.keyboard_paste_clip)
+            visibility = GONE
+            setOnClickListener { tap(this); listener.onClipTap() }
+        }
+        clipThumb.apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) =
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(4f).toFloat())
+            }
+            visibility = GONE
+        }
+        clipChip.addView(clipThumb, LayoutParams(dp(24f), dp(24f)).apply { marginEnd = dp(6f) })
+        clipText.apply {
+            setTextColor(color(R.color.keyboard_key_text))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            maxWidth = dp(180f)
+        }
+        clipChip.addView(clipText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        strip.addView(clipChip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        strip.addView(status, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        // On the right, like Gboard's microphone, so sliding it left to cancel has room, as with the bubble.
         val size = dp(BUTTON_DP)
-        strip.addView(FrameLayout(context).apply { addView(wirlButton, FrameLayout.LayoutParams(size, size, Gravity.CENTER)) }, LayoutParams(size + dp(8f), size + dp(8f)))
+        languageBadge.apply {
+            // The brand purple with white text, and a thin white edge so it stands off the button behind it.
+            setTextColor(android.graphics.Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(3f), 0, dp(3f), 0)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(3f).toFloat()
+                setColor(color(R.color.bubble_fill))
+                setStroke(dp(1f), android.graphics.Color.WHITE)
+            }
+            visibility = GONE
+        }
+        // The badge sits on the button's top-right corner and slides with it.
+        wirlBox.clipChildren = false
+        wirlBox.addView(wirlButton, FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or Gravity.START))
+        wirlBox.addView(languageBadge, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(13f), Gravity.TOP or Gravity.END))
+        // The pill, drawn as the bubble's: light purple with "‹  Cancel", red once sliding far enough. The button is its knob,
+        // at the right end, and sits on top of it.
+        slideTrack.apply {
+            text = "‹  " + context.getString(R.string.slide_cancel)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            setPadding(dp(12f), 0, size / 2 + dp(6f), 0)
+            maxLines = 1
+            slideTrackBackground.cornerRadius = size / 2f
+            background = slideTrackBackground
+            contentDescription = context.getString(R.string.slide_cancel_desc)
+            visibility = GONE
+        }
+        setTrackArmed(false)
+        val slideArea = FrameLayout(context).apply { clipChildren = false }
+        slideArea.addView(
+            slideTrack,
+            FrameLayout.LayoutParams(dp(KeyboardSlide.TRAVEL_DP) + size, size, Gravity.BOTTOM or Gravity.END).apply { marginEnd = dp(8f) },
+        )
+        slideArea.addView(wirlBox, FrameLayout.LayoutParams(size + dp(8f), size + dp(6f), Gravity.BOTTOM or Gravity.END))
+        strip.clipChildren = false
+        strip.addView(slideArea, LayoutParams(dp(KeyboardSlide.TRAVEL_DP) + size + dp(8f), size + dp(6f)))
         wirlButton.setDiameter(size)
         wirlButton.contentDescription = context.getString(R.string.keyboard_wirl_button)
         wirlButton.setOnTouchListener(WirlButtonTouch())
-        status.apply {
-            setTextColor(color(R.color.settings_text_secondary))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            maxLines = 2
-            setPadding(dp(12f), 0, dp(8f), 0)
-        }
-        strip.addView(status, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        languageLabel.apply {
-            setTextColor(color(R.color.keyboard_key_text))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            gravity = Gravity.CENTER
-            minWidth = dp(44f)
-            setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
-            background = rounded(R.color.keyboard_key_function, 16f)
-            contentDescription = context.getString(R.string.keyboard_language_label)
-            setOnClickListener { tap(this); listener.onLanguageLabelTap() }
-        }
-        strip.addView(languageLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         return strip
+    }
+
+    private fun showSlideTrack() {
+        slideTrack.visibility = VISIBLE
+        slideTrack.pivotX = slideTrack.width.takeIf { it > 0 }?.toFloat() ?: dp(KeyboardSlide.TRAVEL_DP + BUTTON_DP).toFloat()
+        slideTrack.scaleX = 0f
+        slideTrack.animate().scaleX(1f).setDuration(180).start()
+    }
+
+    private fun hideSlideTrack() {
+        setTrackArmed(false)
+        slideTrack.animate().scaleX(0f).setDuration(150).withEndAction { if (!recording) slideTrack.visibility = GONE }.start()
+    }
+
+    /** Armed: the pill turns red, to show that releasing will cancel. As on the bubble. */
+    private fun setTrackArmed(armed: Boolean) {
+        slideTrackBackground.setColor(color(if (armed) R.color.bubble_record else R.color.brand_light))
+        slideTrack.setTextColor(color(if (armed) R.color.white else R.color.brand))
+    }
+
+    /** Shows the language badge with [tag] on the Wirl button, or hides it (null). */
+    fun showLanguageBadge(tag: String?) {
+        languageBadge.text = tag.orEmpty()
+        languageBadge.visibility = if (tag == null) GONE else VISIBLE
+    }
+
+    /** Shows the clipboard chip with [label] (and [thumbnail] for an image), or hides it (null). */
+    fun showClip(label: String?, thumbnail: android.graphics.Bitmap? = null) {
+        clipChip.visibility = if (label == null) GONE else VISIBLE
+        clipText.text = label.orEmpty()
+        clipThumb.setImageBitmap(thumbnail)
+        clipThumb.visibility = if (thumbnail == null) GONE else VISIBLE
     }
 
     /** Shows [rows] of keys in place of whatever was showing. */
@@ -106,7 +229,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         keys.removeAllViews()
         for (row in rows) {
             val line = LinearLayout(context).apply { orientation = HORIZONTAL }
-            for (key in row) line.addView(keyView(key), LayoutParams(0, dp(KEY_DP), key.weight).apply { setMargins(dp(3f), dp(3f), dp(3f), dp(3f)) })
+            for (key in row) line.addView(keyView(key), LayoutParams(0, dp(keyHeightDp), key.weight).apply { setMargins(dp(3f), dp(3f), dp(3f), dp(3f)) })
             keys.addView(line, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
     }
@@ -114,12 +237,24 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     @SuppressLint("ClickableViewAccessibility")
     private fun keyView(key: Key): View {
         if (key.action == KeyAction.Gap) return View(context)
-        return TextView(context).apply {
-            text = key.label
-            gravity = Gravity.CENTER
-            setTextColor(color(R.color.keyboard_key_text))
-            val long = key.label.length > 1 && key.action is KeyAction.Text && key.label != ".com"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (key.label.length > 2 || long) 15f else 21f)
+        val icon = iconFor(key.action)
+        val view: View = if (icon != null) {
+            // Emoji and language keys are flat outline icons in the label colour, like Gboard's, not coloured emoji.
+            ImageView(context).apply {
+                setImageResource(icon)
+                imageTintList = ColorStateList.valueOf(color(R.color.keyboard_key_text))
+                scaleType = ImageView.ScaleType.CENTER
+            }
+        } else {
+            TextView(context).apply {
+                text = key.label
+                gravity = Gravity.CENTER
+                setTextColor(color(R.color.keyboard_key_text))
+                val long = key.label.length > 1 && key.action is KeyAction.Text && key.label != ".com"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (key.label.length > 2 || long) 15f else 21f)
+            }
+        }
+        return view.apply {
             background = keyBackground(key.function)
             contentDescription = describe(key)
             when (key.action) {
@@ -138,6 +273,13 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 else -> setOnClickListener { tap(it); listener.onKey(key.action) }
             }
         }
+    }
+
+    /** The outline icon drawn on a key in place of its label, or null for a text key. */
+    private fun iconFor(action: KeyAction): Int? = when (action) {
+        KeyAction.Emoji -> R.drawable.ic_keyboard_emoji
+        KeyAction.Language -> R.drawable.ic_keyboard_language
+        else -> null
     }
 
     private fun describe(key: Key): String = when (key.action) {
@@ -188,7 +330,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         emojiGrid.layoutManager = GridLayoutManager(context, EMOJI_COLUMNS)
         emojiPage.addView(emojiGrid, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         emojiTabs.orientation = HORIZONTAL
-        emojiPage.addView(emojiTabs, LayoutParams(LayoutParams.MATCH_PARENT, dp(KEY_DP + 6f)))
+        emojiPage.addView(emojiTabs, LayoutParams(LayoutParams.MATCH_PARENT, dp(KeyboardHeight.DEFAULT_DP + 6f)))
     }
 
     /** Shows the emoji page: [recent] first when there are any, otherwise the first category. */
@@ -248,12 +390,13 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
     // --- The Wirl button --------------------------------------------------------------------------
 
-    /** A tap records or stops; a swipe up or down switches language, as on the bubble. */
+    /** A tap records or stops; a swipe up or down switches language; sliding left while recording cancels. As on the bubble. */
     private inner class WirlButtonTouch : OnTouchListener {
         private var downX = 0f
         private var downY = 0f
         private var swiped = false
         private var moved = false
+        private var armed = false
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouch(v: View, e: MotionEvent): Boolean {
@@ -263,13 +406,23 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     downY = e.rawY
                     swiped = false
                     moved = false
+                    armed = false
                     v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).start()
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX
                     val dy = e.rawY - downY
                     if (abs(dx) > dp(8f) || abs(dy) > dp(8f)) moved = true
-                    if (!swiped) {
+                    if (recording && !swiped && dx < 0 && abs(dx) > abs(dy)) {
+                        // The button follows the finger left; past the threshold it ticks once, like the bubble's track.
+                        wirlBox.translationX = maxOf(dx, -dp(KeyboardSlide.TRAVEL_DP).toFloat())
+                        val nowArmed = KeyboardSlide.cancels(dx, dy, dp(KeyboardSlide.CANCEL_DP).toFloat())
+                        if (nowArmed != armed) {
+                            armed = nowArmed
+                            setTrackArmed(armed)
+                            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                    } else if (!swiped && wirlBox.translationX == 0f) {
                         val step = QuickSwitch.stepFor(dx, dy, dp(SWIPE_DP).toFloat())
                         if (step != 0) {
                             swiped = true
@@ -279,10 +432,15 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(80).start()
-                    if (e.actionMasked == MotionEvent.ACTION_UP && !swiped && !moved) {
-                        tap(v)
-                        listener.onWirlTap()
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                    wirlBox.animate().translationX(0f).setDuration(120).start()
+                    if (armed) setTrackArmed(false)
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
+                    when {
+                        e.actionMasked != MotionEvent.ACTION_UP -> Unit
+                        recording && KeyboardSlide.cancels(dx, dy, dp(KeyboardSlide.CANCEL_DP).toFloat()) -> listener.onWirlCancel()
+                        !swiped && !moved -> { tap(v); listener.onWirlTap() }
                     }
                 }
             }
@@ -291,11 +449,13 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     }
 
     companion object {
-        const val STRIP_DP = 60f
-        const val BUTTON_DP = 44f
-        const val KEY_DP = 48f
+        /** As thin as Gboard's toolbar. */
+        const val STRIP_DP = 44f
+        /** About the size of Gboard's microphone button. */
+        const val BUTTON_DP = 34f
+
         /** Five rows of keys with their margins: the emoji page takes the same height, so nothing jumps. */
-        const val KEYS_AREA_DP = 5 * (KEY_DP + 6f)
+        fun keysAreaDp(keyDp: Float) = 5 * (keyDp + 6f)
         const val EMOJI_COLUMNS = 8
         /** A shorter swipe than on the bubble: the strip is low on the screen. */
         const val SWIPE_DP = 28f

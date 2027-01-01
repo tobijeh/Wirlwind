@@ -203,13 +203,14 @@ class MainActivity : AppCompatActivity() {
 
     /** Each home row opens its page. Dictionary and Setup have their own screens, so they open those. */
     private fun setupNavigation() {
-        val pages = listOf(binding.pageHome, binding.pageDictation, binding.pageCleanup, binding.pageBubble, binding.pageAbout)
+        val pages = listOf(binding.pageHome, binding.pageDictation, binding.pageCleanup, binding.pageBubble, binding.pageKeyboard, binding.pageAbout)
         fun show(page: View) = pages.forEach { it.visibility = if (it === page) View.VISIBLE else View.GONE }
         // Setup's "Speech model downloaded" button opens the Dictation page directly.
         if (intent?.getStringExtra(EXTRA_PAGE) == PAGE_DICTATION) show(binding.pageDictation)
         binding.rowDictation.setOnClickListener { show(binding.pageDictation) }
         binding.rowCleanup.setOnClickListener { show(binding.pageCleanup) }
         binding.rowBubble.setOnClickListener { show(binding.pageBubble) }
+        binding.rowKeyboard.setOnClickListener { refreshKeyboardPage(); show(binding.pageKeyboard) }
         binding.rowAbout.setOnClickListener { show(binding.pageAbout) }
         binding.rowDictionary.setOnClickListener { startActivity(Intent(this, DictionaryActivity::class.java)) }
         binding.rowComputerSync.setOnClickListener { startActivity(Intent(this, ComputerSyncActivity::class.java)) }
@@ -217,6 +218,7 @@ class MainActivity : AppCompatActivity() {
         binding.backDictation.setOnClickListener { show(binding.pageHome) }
         binding.backCleanup.setOnClickListener { show(binding.pageHome) }
         binding.backBubble.setOnClickListener { show(binding.pageHome) }
+        binding.backKeyboard.setOnClickListener { show(binding.pageHome) }
         binding.backAbout.setOnClickListener { show(binding.pageHome) }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -257,6 +259,14 @@ class MainActivity : AppCompatActivity() {
         binding.dictionarySummary.text = resources.getQuantityString(R.plurals.summary_dictionary, terms, terms)
         refreshComputerSync(PairedComputers.list.value, DictionarySyncEngine.running.value)
         binding.bubbleSummary.setText(R.string.summary_bubble)
+        binding.keyboardSummary.setText(
+            when {
+                WirlKeyboardStatus.isEnabled(this) && WirlKeyboardStatus.isDefault(this) -> R.string.summary_keyboard_in_use
+                WirlKeyboardStatus.isEnabled(this) -> R.string.summary_keyboard_on
+                else -> R.string.summary_keyboard_off
+            },
+        )
+        refreshKeyboardPage()
         if (missing == 0) {
             binding.setupSummary.text = getString(R.string.summary_setup_all_set)
             binding.setupSummary.setTextColor(getColor(R.color.settings_success))
@@ -311,11 +321,73 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupWhisperSettings() {
+        setupKeyboardPage()
         modelRows.forEach { (model, row) -> bindModelRow(row, model) }
         binding.mobileDataSwitch.isChecked = prefs.allowMobileData
         binding.mobileDataSwitch.setOnCheckedChangeListener { _, checked -> prefs.allowMobileData = checked }
         binding.bannerDownload.setOnClickListener { downloadModel(prefs.whisperModel) }
         refreshWhisper()
+    }
+
+    /**
+     * The Keyboard page: switch the Wirl keyboard on, then choose it (as on Setup), and its key height: short, normal or
+     * tall (a slider, with a preview row of keys), saved as you go and used the next time the keyboard opens.
+     */
+    private fun setupKeyboardPage() {
+        binding.keyboardTurnOn.setOnClickListener {
+            if (WirlKeyboardStatus.isEnabled(this)) {
+                getSystemService(android.view.inputmethod.InputMethodManager::class.java).showInputMethodPicker()
+            } else {
+                startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS))
+            }
+        }
+        binding.keyboardHeight.value = prefs.keyboardKeyDp.toFloat()
+        showKeyHeightPreview(prefs.keyboardKeyDp)
+        binding.keyboardHeight.addOnChangeListener { _, value, fromUser ->
+            if (!fromUser) return@addOnChangeListener
+            prefs.keyboardKeyDp = value.toInt()
+            showKeyHeightPreview(value.toInt())
+        }
+    }
+
+    /** A row of keys at [keyDp], drawn like the keyboard's, so the height can be judged here. */
+    private fun showKeyHeightPreview(keyDp: Int) {
+        val row = binding.keyboardHeightPreview
+        val density = resources.displayMetrics.density
+        row.removeAllViews()
+        for (letter in "qwertyuiop") {
+            row.addView(
+                android.widget.TextView(this).apply {
+                    text = letter.toString()
+                    gravity = android.view.Gravity.CENTER
+                    setTextColor(getColor(R.color.keyboard_key_text))
+                    textSize = 18f
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = 8 * density
+                        setColor(getColor(R.color.keyboard_key))
+                    }
+                },
+                android.widget.LinearLayout.LayoutParams(0, (keyDp * density).toInt(), 1f).apply {
+                    val m = (3 * density).toInt()
+                    setMargins(m, m, m, m)
+                },
+            )
+        }
+    }
+
+    /** Whether the Wirl keyboard is off, on, or in use, and what its button does next. */
+    private fun refreshKeyboardPage() {
+        val enabled = WirlKeyboardStatus.isEnabled(this)
+        val chosen = enabled && WirlKeyboardStatus.isDefault(this)
+        binding.keyboardState.setText(
+            when {
+                chosen -> R.string.keyboard_state_in_use
+                enabled -> R.string.keyboard_state_on
+                else -> R.string.keyboard_state_off
+            },
+        )
+        binding.keyboardTurnOn.visibility = if (chosen) View.GONE else View.VISIBLE
+        binding.keyboardTurnOn.setText(if (enabled) R.string.setup_keyboard_choose else R.string.setup_keyboard_turn_on)
     }
 
     private fun bindModelRow(row: ItemWhisperModelBinding, model: WhisperModel) {

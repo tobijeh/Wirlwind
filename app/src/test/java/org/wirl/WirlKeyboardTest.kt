@@ -122,4 +122,37 @@ class WirlKeyboardTest {
             assertTrue(category.emoji.none { it.isBlank() || it.contains(' ') })
         }
     }
+
+    @Test fun slidingTheWirlButtonLeftCancelsButUpAndDownDoNot() {
+        assertTrue(KeyboardSlide.cancels(-120f, 10f, 100f))
+        assertFalse("not far enough", KeyboardSlide.cancels(-80f, 0f, 100f))
+        assertFalse("right isn't cancel", KeyboardSlide.cancels(120f, 0f, 100f))
+        assertFalse("mostly up is a language switch", KeyboardSlide.cancels(-110f, -120f, 100f))
+    }
+
+    @Test fun keyHeightStaysWithinTheSlider() {
+        assertEquals(48, KeyboardHeight.DEFAULT_DP)
+        assertEquals(KeyboardHeight.MIN_DP, KeyboardHeight.clamp(10))
+        assertEquals(KeyboardHeight.MAX_DP, KeyboardHeight.clamp(200))
+        assertEquals(50, KeyboardHeight.clamp(50))
+    }
+
+    @Test fun aRecentClipShowsUntilPastedOrOld() {
+        val now = 1_000_000_000L
+        assertTrue(ClipChip.shows(now, now - 60_000, pastedAt = null))
+        assertFalse("too old", ClipChip.shows(now, now - ClipChip.RECENT_MS - 1, pastedAt = null))
+        assertFalse("already pasted", ClipChip.shows(now, now - 60_000, pastedAt = now - 60_000))
+        assertTrue("a newer copy after a paste", ClipChip.shows(now, now - 10_000, pastedAt = now - 60_000))
+        assertFalse("no copy time", ClipChip.shows(now, 0, pastedAt = null))
+    }
+
+    @Test fun theClipChipPreviewsTextHidesPasswordsAndNamesImages() {
+        assertEquals("Meet at the clinic at 5", ClipChip.label("  Meet at the clinic at 5\nsecond line", image = false, sensitive = false))
+        val long = ClipChip.label("a".repeat(50), image = false, sensitive = false)!!
+        assertEquals(ClipChip.MAX_CHARS, long.length)
+        assertTrue(long.endsWith("…"))
+        assertEquals("••••••", ClipChip.label("hunter2", image = false, sensitive = true))
+        assertEquals("Image", ClipChip.label(null, image = true, sensitive = false))
+        assertEquals(null, ClipChip.label("   ", image = false, sensitive = false))
+    }
 }

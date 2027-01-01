@@ -65,6 +65,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     override fun onCreateInputView(): View = WirlKeyboardView(this, this).also {
         view = it
+        it.keyHeightDp = prefs.keyboardKeyDp.toFloat()
         render()
         refreshStrip()
     }
@@ -72,11 +73,19 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     /** Never the full-screen editor in landscape: the keyboard stays a keyboard. */
     override fun onEvaluateFullscreenMode(): Boolean = false
 
+    private val clipboard by lazy { getSystemService(ClipboardManager::class.java) }
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { refreshClip() }
+
+    /** The copy time of the clip last pasted from the chip, so the chip goes once it's used. */
+    private var pastedClipAt: Long? = null
+
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
         // Moved to another field while dictating: nothing goes into the new one.
         if (!restarting && state != State.IDLE) discard("moved to another field")
         showing = true
+        view?.keyHeightDp = prefs.keyboardKeyDp.toFloat()
         field = FieldKind.of(info.inputType)
         page = KeyboardPage.LETTERS
         emojiShown = false
@@ -89,6 +98,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         showing = false
+        runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
         if (state != State.IDLE) discard("keyboard closed")
         super.onFinishInputView(finishingInput)
     }
@@ -158,6 +168,63 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         prefs.recentEmoji = Emoji.addRecent(prefs.recentEmoji, emoji)
     }
 
+    // --- Clipboard chip ------------------------------------------------------------------------------
+
+    /** What's on the clipboard, if recent: a keyboard in use may read it (Android hides it from other background apps). */
+    private fun recentClip(): android.content.ClipData? {
+        val clip = runCatching { clipboard.primaryClip }.getOrNull() ?: return null
+        if (clip.itemCount == 0) return null
+        val copiedAt = clip.description.timestamp
+        return clip.takeIf { ClipChip.shows(System.currentTimeMillis(), copiedAt, pastedClipAt) }
+    }
+
+    private fun isImage(clip: android.content.ClipData): Boolean =
+        clip.getItemAt(0).uri != null && (0 until clip.description.mimeTypeCount).any { clip.description.getMimeType(it).startsWith("image/") }
+
+    private fun refreshClip() {
+        val v = view ?: return
+        if (state != State.IDLE) return v.showClip(null)
+        val clip = recentClip() ?: return v.showClip(null)
+        val image = isImage(clip)
+        val sensitive = android.os.Build.VERSION.SDK_INT >= 33 &&
+            clip.description.extras?.getBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE) == true
+        val text = if (image) null else clip.getItemAt(0).coerceToText(this)?.toString()
+        val label = ClipChip.label(text, image, sensitive, getString(R.string.keyboard_clip_image)) ?: return v.showClip(null)
+        v.showClip(label)
+        if (image && android.os.Build.VERSION.SDK_INT >= 29) {
+            val uri = clip.getItemAt(0).uri
+            Thread {
+                val thumb = runCatching { contentResolver.loadThumbnail(uri, android.util.Size(96, 96), null) }.getOrNull()
+                handler.post { if (thumb != null && view?.clipText?.text == label) view?.showClip(label, thumb) }
+            }.start()
+        }
+    }
+
+    /** Pastes the recent clip: text is typed at the cursor; an image goes to the app if it takes images, else the app pastes it. */
+    override fun onClipTap() {
+        val ic = currentInputConnection ?: return
+        val clip = recentClip() ?: return refreshClip()
+        val item = clip.getItemAt(0)
+        if (isImage(clip)) {
+            val info = currentInputEditorInfo
+            val accepted = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(info ?: EditorInfo())
+                .any { wanted -> (0 until clip.description.mimeTypeCount).any { android.content.ClipDescription.compareMimeTypes(clip.description.getMimeType(it), wanted) } }
+            val sent = accepted && info != null && androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
+                ic,
+                info,
+                androidx.core.view.inputmethod.InputContentInfoCompat(item.uri, clip.description, null),
+                androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+                null,
+            )
+            if (!sent) ic.performContextMenuAction(android.R.id.paste)
+        } else {
+            val text = item.coerceToText(this)?.toString().orEmpty()
+            if (text.isNotEmpty()) ic.commitText(text, 1) else ic.performContextMenuAction(android.R.id.paste)
+        }
+        pastedClipAt = clip.description.timestamp
+        refreshClip()
+    }
+
     override fun onLanguageKeyLongPress() {
         getSystemService(InputMethodManager::class.java).showInputMethodPicker()
     }
@@ -180,14 +247,16 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     private fun refreshStrip(message: String? = null) {
         val v = view ?: return
         v.wirlButton.setIcon(BubbleIcons.find(prefs.bubbleIcon).drawable)
-        v.languageLabel.text = prefs.whisperModel.tag
         val blocked = blocker()
         v.wirlButton.alpha = if (blocked != null && state == State.IDLE) 0.45f else 1f
-        v.status.text = message ?: when (state) {
-            State.RECORDING -> getString(R.string.listening)
-            State.PROCESSING -> getString(R.string.keyboard_cleaning_up)
-            State.IDLE -> getString(blocked ?: R.string.keyboard_tap_to_dictate)
-        }
+        v.recording = state == State.RECORDING
+        // While recording, the dictation language sits on the button's corner, as on Gboard.
+        v.showLanguageBadge(if (state == State.RECORDING) prefs.whisperModel.tag else null)
+        // The clipboard chip shows only while idle, so the status has room while recording.
+        if (state != State.IDLE) v.showClip(null) else refreshClip()
+        // Only messages that need attention (a result like "Raw: cleanup failed", or why dictation can't start). Otherwise
+        // the strip stays empty: the button, its pill and its spinner say the rest.
+        v.status.text = message ?: if (state == State.IDLE && blocked != null) getString(blocked) else ""
         // A blocked button says where to fix it: tapping the line opens Wirl.
         v.status.setOnClickListener(
             if (blocked != null && blocked != R.string.keyboard_password_field && state == State.IDLE) {
@@ -203,7 +272,10 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    override fun onLanguageLabelTap() = onWirlSwipe(1)
+    /** Slid left while recording: nothing is typed, as with the bubble's Slide to cancel. */
+    override fun onWirlCancel() {
+        if (state == State.RECORDING) discard("cancelled by sliding the Wirl button")
+    }
 
     /** Quick switch, as on the bubble: the next or previous ticked model. While recording, it starts again in it. */
     override fun onWirlSwipe(step: Int) {

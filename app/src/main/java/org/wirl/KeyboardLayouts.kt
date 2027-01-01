@@ -58,6 +58,30 @@ enum class KeyboardLanguage(val spaceLabel: String) { ENGLISH("English"), HEBREW
 
 enum class KeyboardPage { LETTERS, SYMBOLS, MORE_SYMBOLS }
 
+/** How tall the Wirl keyboard's keys can be, in dp (the slider on Settings › Keyboard). 48 matches Gboard's default. */
+object KeyboardHeight {
+    const val MIN_DP = 38
+    const val MAX_DP = 62
+    const val DEFAULT_DP = 48
+
+    fun clamp(dp: Int): Int = dp.coerceIn(MIN_DP, MAX_DP)
+}
+
+/**
+ * Slide to cancel on the Wirl keyboard, as on the bubble: while recording, sliding the Wirl button left far enough,
+ * and more sideways than up or down, cancels without typing anything. Up or down still switches language.
+ */
+object KeyboardSlide {
+    /** How far (dp) left the button must be slid to cancel. */
+    const val CANCEL_DP = 56f
+
+    /** How far the Wirl button can slide along the pill: shorter than the bubble's track, since the strip is small. */
+    const val TRAVEL_DP = 90f
+
+    fun cancels(dxPx: Float, dyPx: Float, thresholdPx: Float): Boolean =
+        dxPx <= -thresholdPx && kotlin.math.abs(dxPx) > kotlin.math.abs(dyPx) * QuickSwitch.VERTICAL_RATIO
+}
+
 /**
  * The Wirl keyboard's layouts: a number row on every page, then three rows and the bottom row. English is QWERTY and
  * Hebrew is the standard Israeli layout, as on Gboard. No autocorrect, suggestions or swipe typing: dictation is the main
