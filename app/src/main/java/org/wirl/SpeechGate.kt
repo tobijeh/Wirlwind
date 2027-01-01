@@ -119,6 +119,12 @@ object SpeechGate {
     /** Digits split by a hyphen or dash, as Whisper formats a spoken run of numbers. */
     private val DIGITS_SPLIT = Regex("\\d\\s?[-–—]\\s?\\d")
 
+    /** Signs of a spoken email or web address: "dot", "slash", "at sign", or a word at a domain ("at gmail.com"). */
+    private val SPOKEN_ADDRESS = Regex(
+        "\\b(?:dot|slash|at sign|underscore)\\b|\\bat [\\w.]+\\.(?:com|org|net|io|co|ca|uk|edu|gov|il|hk)\\b|\\bw w w\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** Self-corrections and spoken commands, which cleanup carries out. */
     private val CLEANUP_CUES = Regex(
         "\\b(?:i mean|no wait|wait|sorry|actually|or rather|scratch that|not that|delete that|undo that|new paragraph|" +
@@ -141,6 +147,8 @@ object SpeechGate {
         if (said.zipWithNext().any { (a, b) -> a == b }) return false
         // Whisper writes a run of digits like a phone number ("416-555-1234"); cleanup writes it as one string.
         if (DIGITS_SPLIT.containsMatchIn(heard)) return false
+        // A spoken email or web address ("john dot smith at gmail dot com") is written as an address by cleanup.
+        if (SPOKEN_ADDRESS.containsMatchIn(heard)) return false
         return !CLEANUP_CUES.containsMatchIn(heard)
     }
 

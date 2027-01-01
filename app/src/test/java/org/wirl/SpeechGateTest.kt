@@ -116,6 +116,13 @@ class SpeechGateTest {
         assertTrue(SpeechGate.typesAsHeard("My number is 4165551234.", dictionaryHit = false))
     }
 
+    @Test fun spokenAddressesGoToCleanup() {
+        assertFalse(SpeechGate.typesAsHeard("Email john dot smith at gmail dot com.", dictionaryHit = false))
+        assertFalse(SpeechGate.typesAsHeard("Send it to john at gmail.com.", dictionaryHit = false))
+        assertFalse(SpeechGate.typesAsHeard("Go to w w w dot example dot com slash pricing.", dictionaryHit = false))
+        assertTrue(SpeechGate.typesAsHeard("See you at the park.", dictionaryHit = false))
+    }
+
     @Test fun anythingCleanupWouldChangeStillGoesToCleanup() {
         assertFalse("filler", SpeechGate.typesAsHeard("Um, see you at six.", dictionaryHit = false))
         assertFalse("self-correction", SpeechGate.typesAsHeard("See you at six, no wait, seven.", dictionaryHit = false))
