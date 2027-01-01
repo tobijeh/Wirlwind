@@ -119,7 +119,14 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         setBackgroundColor(color(R.color.keyboard_bg))
         // Keys keep the same left-to-right order in Hebrew, as on Gboard.
         layoutDirection = View.LAYOUT_DIRECTION_LTR
-        setPadding(dp(4f), 0, dp(4f), dp(6f))
+        setPadding(dp(4f), 0, dp(4f), dp(BOTTOM_DP))
+        // From Android 15 the keyboard's window reaches under the navigation bar, where the system draws its own
+        // buttons (hide keyboard, switch keyboard). Keep the keys above it, as Gboard does, so nothing covers them.
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+            v.setPadding(dp(4f) + bars.left, 0, dp(4f) + bars.right, dp(BOTTOM_DP) + bars.bottom)
+            insets
+        }
         addView(buildStrip(), LayoutParams(LayoutParams.MATCH_PARENT, dp(STRIP_DP)))
         keys.orientation = VERTICAL
         addView(keys, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -323,12 +330,27 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         keys.removeAllViews()
         for (row in rows) {
             val line = LinearLayout(context).apply { orientation = HORIZONTAL }
-            for (key in row) line.addView(keyView(key), LayoutParams(0, dp(keyHeightDp), key.weight).apply { setMargins(dp(3f), dp(3f), dp(3f), dp(3f)) })
+            // Keys touch edge to edge, with the rounded key drawn inset: a tap between two keys still lands on one.
+            // A gap at a row's end (the half-key indent of A–L) belongs to the key next to it.
+            row.forEachIndexed { index, key ->
+                val view = if (key.action == KeyAction.Gap) gapView(row, index) else keyView(key)
+                line.addView(view, LayoutParams(0, dp(keyHeightDp + 2 * KEY_GAP_DP), key.weight))
+            }
             keys.addView(line, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
     }
 
     @SuppressLint("ClickableViewAccessibility")
+    /** An empty end of a row: taps go to the nearest key in that row, so the edge isn't dead. */
+    private fun gapView(row: List<Key>, index: Int): View {
+        val neighbour = (if (index == 0) row.drop(1) else row.take(index).reversed()).firstOrNull { it.action != KeyAction.Gap }
+            ?: return View(context)
+        return View(context).apply {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            setOnClickListener { tap(this); listener.onKey(neighbour.action) }
+        }
+    }
+
     private fun keyView(key: Key): View {
         if (key.action == KeyAction.Gap) return View(context)
         val icon = iconFor(key.action)
@@ -349,7 +371,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             }
         }
         return view.apply {
-            background = keyBackground(key.function)
+            background = android.graphics.drawable.InsetDrawable(keyBackground(key.function), dp(KEY_GAP_DP))
             contentDescription = describe(key)
             when (key.action) {
                 // Delete repeats while held.
@@ -758,7 +780,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         const val BUTTON_DP = 34f
 
         /** Ask and Say are the same pill: this wide, [BUTTON_DP] tall, [PILL_GAP_DP] apart. */
-        const val PILL_W_DP = 66f
+        const val PILL_W_DP = 76f
         const val PILL_GAP_DP = 8f
         const val FACE_DP = 20f
 
@@ -773,6 +795,12 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
         /** Holding a pill still this long starts recording until you let go. A shorter press is a tap. */
         const val HOLD_MS = 300L
+
+        /** The space drawn around each key. It still belongs to the key, so taps in it count. */
+        const val KEY_GAP_DP = 3f
+
+        /** Space under the bottom row, above the navigation bar. */
+        const val BOTTOM_DP = 6f
         const val REPEAT_DELAY_MS = 400L
         const val REPEAT_MS = 50L
     }

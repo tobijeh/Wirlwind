@@ -170,8 +170,11 @@ class BubbleService : AccessibilityService() {
     }
 
     private fun updateVisibility() {
-        // While the Wirl keyboard is on screen it has the Wirl button, so the bubble stays out of the way (unless it's busy).
-        val show = prefs.bubbleEnabled && (state != State.IDLE || (focusedEditable() != null && !WirlKeyboardService.showing))
+        // When the Wirl keyboard is the phone's keyboard it has its own Say button, so the bubble stays out of the way
+        // (unless it's busy). Checking the chosen keyboard, not only whether it's on screen, keeps the bubble from
+        // flashing up in the moment between a field taking focus and the keyboard appearing.
+        val keyboardHasIt = WirlKeyboardService.showing || WirlKeyboardStatus.isDefault(this)
+        val show = prefs.bubbleEnabled && (state != State.IDLE || (focusedEditable() != null && !keyboardHasIt))
         if (show) showBubble() else {
             hideLabel()
             hideBubble()
