@@ -32,6 +32,10 @@ class WirlKeyboardViewTest {
         override fun onSettingsTap() { settingsTapped = true }
         var clipboardTapped = false
         override fun onClipboardTap() { clipboardTapped = true }
+        var askTapped = false
+        override fun onAskTap() { askTapped = true }
+        var undoTapped = false
+        override fun onUndoTap() { undoTapped = true }
         override fun onLanguageKeyLongPress() = Unit
     }
 
@@ -135,6 +139,36 @@ class WirlKeyboardViewTest {
         assertTrue(view.clipboardButton.isEnabled)
         view.clipboardButton.performClick()
         assertTrue(recorder.clipboardTapped)
+    }
+
+    @Test fun askClaudeSitsLeftOfTheWirlButtonAndHidesWhileRecording() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        assertEquals(View.VISIBLE, view.askButton.visibility)
+        assertEquals(context.getString(R.string.keyboard_ask_claude), view.askButton.contentDescription)
+        assertEquals(R.drawable.ic_keyboard_ask, org.robolectric.Shadows.shadowOf(view.askButton.drawable).createdFromResId)
+        assertTrue("left of the Wirl button", view.askButton.right <= view.wirlBox.left)
+        view.askButton.performClick()
+        assertTrue(recorder.askTapped)
+        view.setAskAvailable(false)
+        assertEquals(0.35f, view.askButton.alpha, 0.01f)
+        view.setAskAvailable(true)
+        assertEquals(1f, view.askButton.alpha, 0.01f)
+    }
+
+    @Test fun theUndoChipShowsAfterAChangeAndPutsItBack() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        assertEquals(View.GONE, view.undoChip.visibility)
+        view.showUndo(true)
+        assertEquals(View.VISIBLE, view.undoChip.visibility)
+        assertEquals(context.getString(R.string.keyboard_undo_ask), view.undoChip.contentDescription)
+        view.undoChip.performClick()
+        assertTrue(recorder.undoTapped)
+        view.showUndo(false)
+        assertEquals(View.GONE, view.undoChip.visibility)
     }
 
     @Test fun holdingALetterShowsItAboveTheKey() {

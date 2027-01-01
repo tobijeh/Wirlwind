@@ -44,6 +44,10 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         fun onSettingsTap()
         /** The clipboard button was tapped: paste what's on the clipboard, however long ago it was copied. */
         fun onClipboardTap()
+        /** The ✦ button was tapped: speak an instruction for Claude about the text in the field (or stop speaking). */
+        fun onAskTap()
+        /** The Undo chip was tapped: put back the text Ask Claude replaced. */
+        fun onUndoTap()
         /** A long press on 🌐: the system keyboard picker. */
         fun onLanguageKeyLongPress()
     }
@@ -55,10 +59,16 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
     /** The dictation language on the Wirl button's corner while recording (EN, 粵…), like Gboard's microphone badge. */
     internal val languageBadge = TextView(context)
-    private val wirlBox = FrameLayout(context)
+    internal val wirlBox = FrameLayout(context)
 
     /** In the strip's left corner: pastes what's on the clipboard. Dimmed when there's nothing to paste. */
     internal val clipboardButton = ImageView(context)
+
+    /** Left of the Wirl button: Ask Claude. Speak an instruction and Claude changes the text in the field. */
+    internal val askButton = ImageView(context)
+
+    /** After Ask Claude changes the text: tap to put the original back. Shown for a short while. */
+    internal val undoChip = LinearLayout(context)
 
     /** The letter shown above a key while it's held, as on Gboard, since the finger covers the key. */
     internal val keyPreview = TextView(context)
@@ -131,6 +141,28 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         stripIcon(clipboardButton, R.drawable.ic_keyboard_clipboard, R.string.keyboard_paste_clipboard) { listener.onClipboardTap() }
         strip.addView(clipboardButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
         setClipboardAvailable(false)
+        undoChip.apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8f), dp(4f), dp(12f), dp(4f))
+            background = rounded(R.color.keyboard_key, 14f)
+            contentDescription = context.getString(R.string.keyboard_undo_ask)
+            visibility = GONE
+            setOnClickListener { tap(this); listener.onUndoTap() }
+            addView(
+                ImageView(context).apply {
+                    setImageResource(R.drawable.ic_keyboard_undo)
+                    imageTintList = ColorStateList.valueOf(color(R.color.keyboard_key_text))
+                },
+                LayoutParams(dp(18f), dp(18f)).apply { marginEnd = dp(6f) },
+            )
+            addView(TextView(context).apply {
+                text = context.getString(R.string.keyboard_undo)
+                setTextColor(color(R.color.keyboard_key_text))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            })
+        }
+        strip.addView(undoChip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6f) })
         clipChip.apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -202,6 +234,14 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             slideTrack,
             FrameLayout.LayoutParams(dp(KeyboardSlide.TRAVEL_DP) + size, size, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = dp(8f) },
         )
+        // Ask Claude sits just left of the Wirl button, in Wirl's light purple. The pill covers its place while recording.
+        stripIcon(askButton, R.drawable.ic_keyboard_ask, R.string.keyboard_ask_claude) { listener.onAskTap() }
+        askButton.imageTintList = ColorStateList.valueOf(color(R.color.settings_accent))
+        askButton.alpha = 1f
+        slideArea.addView(
+            askButton,
+            FrameLayout.LayoutParams(size, size, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = size + dp(8f) + dp(4f) },
+        )
         slideArea.addView(wirlBox, FrameLayout.LayoutParams(size + dp(8f), size, Gravity.CENTER_VERTICAL or Gravity.END))
         strip.clipChildren = false
         strip.addView(slideArea, LayoutParams(dp(KeyboardSlide.TRAVEL_DP) + size + dp(8f), size))
@@ -212,6 +252,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     }
 
     private fun showSlideTrack() {
+        askButton.animate().alpha(0f).setDuration(120).withEndAction { if (recording) askButton.visibility = INVISIBLE }.start()
         slideTrack.visibility = VISIBLE
         slideTrack.pivotX = slideTrack.width.takeIf { it > 0 }?.toFloat() ?: dp(KeyboardSlide.TRAVEL_DP + BUTTON_DP).toFloat()
         slideTrack.scaleX = 0f
@@ -220,6 +261,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
     private fun hideSlideTrack() {
         setTrackArmed(false)
+        askButton.visibility = VISIBLE
+        askButton.animate().alpha(if (askAvailable) 1f else 0.35f).setDuration(150).start()
         slideTrack.animate().scaleX(0f).setDuration(150).withEndAction { if (!recording) slideTrack.visibility = GONE }.start()
     }
 
@@ -242,6 +285,19 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         )
         contentDescription = context.getString(description)
         setOnClickListener { tap(this); onTap() }
+    }
+
+    private var askAvailable = true
+
+    /** Dims Ask Claude when it can't be used here (a password field, or no speech model). */
+    fun setAskAvailable(available: Boolean) {
+        askAvailable = available
+        if (!recording) askButton.alpha = if (available) 1f else 0.35f
+    }
+
+    /** Shows or hides the Undo chip. */
+    fun showUndo(shown: Boolean) {
+        undoChip.visibility = if (shown) VISIBLE else GONE
     }
 
     /** Dims the clipboard button when there's nothing to paste. */

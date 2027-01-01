@@ -26,6 +26,7 @@ The Desktop column is taken from `FEATURES.md` in Wirl-Desktop. Update both file
 | | Pause other media during dictation | 🟢 always on | 🟢 |
 | | Start and stop tones | 🟢 | 🟢 |
 | | Wirl keyboard: English + Hebrew, symbols, emoji, Wirl dictation button (no accessibility needed); thin strip, slide left to cancel, key height slider on Settings › Keyboard, language badge while recording, clipboard chip (text and images), long-press ?123 for settings, clipboard button, key pop-ups, outline emoji tabs, outline icons for shift/delete/enter (enter shows send, search, go, done) | ✅ logic / 🟢 | ➖ |
+| | Ask Claude (✦ on the Wirl keyboard): speak an instruction ("translate to Cantonese", "make this an email", "fix the spelling") and Claude rewrites the selection or the whole text box, with Undo | ✅ logic / 🟢 | ⬜ |
 | | Slide to cancel while recording | ✅ logic / 🟢 gesture | ➖ (Esc cancels) |
 | | Quick switch: tick several downloaded models, swipe the recording bubble up/down to switch (shows EN, EN+, 粵, 普); tapping a model never downloads it; a looping demo on the Dictation page shows the swipe; the label also shows when recording starts | ✅ logic / 🟢 gesture | ➖ |
 | **Models** | English · Fast (base.en q5_1), English · Accurate (small.en q5_1); Multilingual removed on Android | ✅ | ✅ (Multilingual still offered) |

@@ -358,6 +358,13 @@
     <string name="keyboard_abc">ABC</string>
     <string name="keyboard_back_to_letters">Back to letters</string>
     <string name="keyboard_emoji_recent">Recently used</string>
+    <string name="keyboard_ask_claude">Ask Claude to change this text</string>
+    <string name="keyboard_undo">Undo</string>
+    <string name="keyboard_undo_ask">Undo Claude\'s change</string>
+    <string name="keyboard_ask_too_long">Too long for Claude: over 8,000 characters</string>
+    <string name="keyboard_ask_failed">Couldn\'t do that: %1$s</string>
+    <string name="keyboard_ask_nothing">No change needed</string>
+    <string name="keyboard_ask_field_changed">The text changed meanwhile, so Claude\'s version is on the clipboard</string>
     <string name="keyboard_paste_clip">Paste what you copied</string>
     <string name="keyboard_clip_image">Image</string>
     <string name="row_keyboard">Keyboard</string>
