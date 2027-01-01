@@ -120,7 +120,6 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     /** The clipboard page: copies and screenshots from the last hour, and pinned items. */
     internal val clipPage = LinearLayout(context)
     internal val clipGrid = RecyclerView(context)
-    internal val clipBar = LinearLayout(context)
     private val handler = Handler(Looper.getMainLooper())
     private var repeating: Runnable? = null
 
@@ -723,53 +722,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         clipGrid.clipToPadding = false
         clipGrid.setPadding(dp(2f), dp(4f), dp(2f), dp(4f))
         clipPage.addView(clipGrid, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        clipBar.orientation = HORIZONTAL
-        clipBar.gravity = Gravity.CENTER_VERTICAL
-        clipBar.setPadding(dp(4f), 0, dp(4f), 0)
-        clipPage.addView(clipBar, LayoutParams(LayoutParams.MATCH_PARENT, dp(KeyboardHeight.DEFAULT_DP + 6f)))
-        // Same bar as the emoji page: ABC on the left, the page's name, delete on the right.
-        clipBar.addView(
-            TextView(context).apply {
-                text = context.getString(R.string.keyboard_abc)
-                gravity = Gravity.CENTER
-                setTextColor(color(R.color.keyboard_key_text))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                background = keyBackground(true)
-                contentDescription = context.getString(R.string.keyboard_back_to_letters)
-                setOnClickListener { tap(it); listener.onClipboardTap() }
-            },
-            LayoutParams(0, dp(36f), 1.4f).apply { marginEnd = dp(4f) },
-        )
-        clipBar.addView(
-            LinearLayout(context).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10f), 0, 0, 0)
-                addView(ImageView(context).apply {
-                    setImageResource(R.drawable.ic_keyboard_clipboard)
-                    imageTintList = ColorStateList.valueOf(color(R.color.settings_accent))
-                }, LayoutParams(dp(20f), dp(20f)))
-                addView(TextView(context).apply {
-                    text = context.getString(R.string.keyboard_clipboard_title)
-                    setTextColor(color(R.color.keyboard_key_text))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setPadding(dp(8f), 0, 0, 0)
-                })
-            },
-            LayoutParams(0, LayoutParams.MATCH_PARENT, 6.2f),
-        )
-        clipBar.addView(
-            ImageView(context).apply {
-                setImageResource(R.drawable.ic_keyboard_delete)
-                imageTintList = ColorStateList.valueOf(color(R.color.keyboard_key_text))
-                alpha = ICON_ALPHA
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
-                contentDescription = context.getString(R.string.keyboard_delete)
-                setOnClickListener { tap(it); listener.onKey(KeyAction.Delete) }
-            },
-            LayoutParams(0, dp(36f), 1.4f),
-        )
+        // No bottom bar: the clipboard button in the strip opens and closes this page, like a toggle.
     }
 
     /**
