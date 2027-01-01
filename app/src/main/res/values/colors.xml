@@ -21,4 +21,10 @@
     <color name="bubble_record">#E53935</color>
     <color name="label_bg">#E6202124</color>
     <color name="white">#FFFFFF</color>
+    <!-- The Wirl keyboard: dark, rounded keys like Gboard's dark theme, in Wirl's purple-tinted palette. -->
+    <color name="keyboard_bg">#15141B</color>
+    <color name="keyboard_key">#2B2A36</color>
+    <color name="keyboard_key_function">#3A3650</color>
+    <color name="keyboard_key_pressed">#4C4769</color>
+    <color name="keyboard_key_text">@color/settings_text</color>
 </resources>

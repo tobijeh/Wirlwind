@@ -1,0 +1,70 @@
+package org.wirl
+
+import android.content.Context
+import android.content.Intent
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The Wirl keyboard on screen: keys report what they do, the emoji page swaps in, and Android sees it as a keyboard. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class WirlKeyboardViewTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    private class Recorder : WirlKeyboardView.Listener {
+        val keys = mutableListOf<KeyAction>()
+        val emoji = mutableListOf<String>()
+        override fun onKey(action: KeyAction) { keys += action }
+        override fun onEmoji(emoji: String) { this.emoji += emoji }
+        override fun onWirlTap() = Unit
+        override fun onWirlSwipe(step: Int) = Unit
+        override fun onLanguageLabelTap() = Unit
+        override fun onLanguageKeyLongPress() = Unit
+    }
+
+    private fun keyLabeled(view: WirlKeyboardView, label: String): TextView {
+        for (r in 0 until view.keys.childCount) {
+            val row = view.keys.getChildAt(r) as LinearLayout
+            for (k in 0 until row.childCount) {
+                val key = row.getChildAt(k)
+                if (key is TextView && key.text.toString() == label) return key
+            }
+        }
+        error("no key $label")
+    }
+
+    @Test fun keysAreDrawnAndReportWhatTheyDo() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted = false))
+        assertEquals(5, view.keys.childCount)
+        keyLabeled(view, "q").performClick()
+        keyLabeled(view, "🌐").performClick()
+        keyLabeled(view, "English").performClick()
+        assertEquals(listOf(KeyAction.Text("q"), KeyAction.Language, KeyAction.Space), recorder.keys)
+    }
+
+    @Test fun theEmojiPageTakesThePlaceOfTheKeys() {
+        val view = WirlKeyboardView(context, Recorder())
+        view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted = false))
+        view.showEmoji(listOf("😀"))
+        assertEquals(View.GONE, view.keys.visibility)
+        assertEquals(View.VISIBLE, view.emojiPage.visibility)
+        view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.HEBREW, FieldKind.TEXT, shifted = false))
+        assertEquals(View.VISIBLE, view.keys.visibility)
+        assertEquals("ק", keyLabeled(view, "ק").text.toString())
+    }
+
+    @Test fun androidSeesTheWirlKeyboard() {
+        val services = context.packageManager.queryIntentServices(Intent("android.view.InputMethod").setPackage(context.packageName), 0)
+        assertTrue(services.any { it.serviceInfo.name == WirlKeyboardService::class.java.name && it.serviceInfo.permission == "android.permission.BIND_INPUT_METHOD" })
+    }
+}

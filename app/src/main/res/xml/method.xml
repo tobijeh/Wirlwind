@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Wirl keyboard: English and Hebrew letters, emoji, and Wirl's dictation button. -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="org.wirl.MainActivity"
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype
+        android:imeSubtypeLocale="en_US"
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/keyboard_subtype_english" />
+    <subtype
+        android:imeSubtypeLocale="iw_IL"
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/keyboard_subtype_hebrew" />
+</input-method>

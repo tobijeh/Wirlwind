@@ -1,0 +1,305 @@
+package org.wirl
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import android.os.Handler
+import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * The Wirl keyboard on screen: a top strip with the Wirl button (the user's bubble face, which records like the
+ * bubble), a status line and the language label, then either the keys or the emoji page. It only draws and reports
+ * touches; [WirlKeyboardService] decides what they do.
+ */
+@SuppressLint("ViewConstructor")
+class WirlKeyboardView(context: Context, private val listener: Listener) : LinearLayout(context) {
+    interface Listener {
+        fun onKey(action: KeyAction)
+        fun onEmoji(emoji: String)
+        fun onWirlTap()
+        /** A swipe up (1) or down (-1) on the Wirl button: the next or previous language. */
+        fun onWirlSwipe(step: Int)
+        fun onLanguageLabelTap()
+        /** A long press on 🌐: the system keyboard picker. */
+        fun onLanguageKeyLongPress()
+    }
+
+    private fun dp(v: Float): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics).roundToInt()
+    private fun color(id: Int) = ContextCompat.getColor(context, id)
+
+    val wirlButton = BubbleView(context)
+    internal val status = TextView(context)
+    internal val languageLabel = TextView(context)
+    internal val keys = LinearLayout(context)
+    internal val emojiPage = LinearLayout(context)
+    private val emojiGrid = RecyclerView(context)
+    private val emojiTabs = LinearLayout(context)
+    private val handler = Handler(Looper.getMainLooper())
+    private var repeating: Runnable? = null
+
+    init {
+        orientation = VERTICAL
+        setBackgroundColor(color(R.color.keyboard_bg))
+        // Keys keep the same left-to-right order in Hebrew, as on Gboard.
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        setPadding(dp(4f), 0, dp(4f), dp(6f))
+        addView(buildStrip(), LayoutParams(LayoutParams.MATCH_PARENT, dp(STRIP_DP)))
+        keys.orientation = VERTICAL
+        addView(keys, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        buildEmojiPage()
+        emojiPage.visibility = GONE
+        addView(emojiPage, LayoutParams(LayoutParams.MATCH_PARENT, dp(KEYS_AREA_DP)))
+    }
+
+    private fun buildStrip(): View {
+        val strip = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8f), 0, dp(8f), 0)
+        }
+        val size = dp(BUTTON_DP)
+        strip.addView(FrameLayout(context).apply { addView(wirlButton, FrameLayout.LayoutParams(size, size, Gravity.CENTER)) }, LayoutParams(size + dp(8f), size + dp(8f)))
+        wirlButton.setDiameter(size)
+        wirlButton.contentDescription = context.getString(R.string.keyboard_wirl_button)
+        wirlButton.setOnTouchListener(WirlButtonTouch())
+        status.apply {
+            setTextColor(color(R.color.settings_text_secondary))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            maxLines = 2
+            setPadding(dp(12f), 0, dp(8f), 0)
+        }
+        strip.addView(status, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        languageLabel.apply {
+            setTextColor(color(R.color.keyboard_key_text))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            gravity = Gravity.CENTER
+            minWidth = dp(44f)
+            setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
+            background = rounded(R.color.keyboard_key_function, 16f)
+            contentDescription = context.getString(R.string.keyboard_language_label)
+            setOnClickListener { tap(this); listener.onLanguageLabelTap() }
+        }
+        strip.addView(languageLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        return strip
+    }
+
+    /** Shows [rows] of keys in place of whatever was showing. */
+    fun showKeys(rows: List<List<Key>>) {
+        stopRepeat()
+        emojiPage.visibility = GONE
+        keys.visibility = VISIBLE
+        keys.removeAllViews()
+        for (row in rows) {
+            val line = LinearLayout(context).apply { orientation = HORIZONTAL }
+            for (key in row) line.addView(keyView(key), LayoutParams(0, dp(KEY_DP), key.weight).apply { setMargins(dp(3f), dp(3f), dp(3f), dp(3f)) })
+            keys.addView(line, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun keyView(key: Key): View {
+        if (key.action == KeyAction.Gap) return View(context)
+        return TextView(context).apply {
+            text = key.label
+            gravity = Gravity.CENTER
+            setTextColor(color(R.color.keyboard_key_text))
+            val long = key.label.length > 1 && key.action is KeyAction.Text && key.label != ".com"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (key.label.length > 2 || long) 15f else 21f)
+            background = keyBackground(key.function)
+            contentDescription = describe(key)
+            when (key.action) {
+                // Delete repeats while held.
+                KeyAction.Delete -> setOnTouchListener { v, e ->
+                    when (e.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> { v.isPressed = true; tap(v); listener.onKey(KeyAction.Delete); startRepeat() }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { v.isPressed = false; stopRepeat() }
+                    }
+                    true
+                }
+                KeyAction.Language -> {
+                    setOnClickListener { tap(it); listener.onKey(key.action) }
+                    setOnLongClickListener { listener.onLanguageKeyLongPress(); true }
+                }
+                else -> setOnClickListener { tap(it); listener.onKey(key.action) }
+            }
+        }
+    }
+
+    private fun describe(key: Key): String = when (key.action) {
+        KeyAction.Shift -> context.getString(R.string.keyboard_shift)
+        KeyAction.Delete -> context.getString(R.string.keyboard_delete)
+        KeyAction.Enter -> context.getString(R.string.keyboard_enter)
+        KeyAction.Space -> context.getString(R.string.keyboard_space)
+        KeyAction.Language -> context.getString(R.string.keyboard_switch_language)
+        KeyAction.Emoji -> context.getString(R.string.keyboard_emoji)
+        else -> key.label
+    }
+
+    private fun startRepeat() {
+        stopRepeat()
+        val step = object : Runnable {
+            override fun run() {
+                listener.onKey(KeyAction.Delete)
+                handler.postDelayed(this, REPEAT_MS)
+            }
+        }
+        repeating = step
+        handler.postDelayed(step, REPEAT_DELAY_MS)
+    }
+
+    private fun stopRepeat() {
+        repeating?.let { handler.removeCallbacks(it) }
+        repeating = null
+    }
+
+    private fun tap(v: View) {
+        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
+    private fun rounded(colorId: Int, radiusDp: Float) = GradientDrawable().apply {
+        cornerRadius = dp(radiusDp).toFloat()
+        setColor(color(colorId))
+    }
+
+    private fun keyBackground(function: Boolean) = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), rounded(R.color.keyboard_key_pressed, 8f))
+        addState(intArrayOf(), rounded(if (function) R.color.keyboard_key_function else R.color.keyboard_key, 8f))
+    }
+
+    // --- Emoji page -----------------------------------------------------------------------------
+
+    private fun buildEmojiPage() {
+        emojiPage.orientation = VERTICAL
+        emojiGrid.layoutManager = GridLayoutManager(context, EMOJI_COLUMNS)
+        emojiPage.addView(emojiGrid, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        emojiTabs.orientation = HORIZONTAL
+        emojiPage.addView(emojiTabs, LayoutParams(LayoutParams.MATCH_PARENT, dp(KEY_DP + 6f)))
+    }
+
+    /** Shows the emoji page: [recent] first when there are any, otherwise the first category. */
+    fun showEmoji(recent: List<String>) {
+        stopRepeat()
+        keys.visibility = GONE
+        emojiPage.visibility = VISIBLE
+        emojiTabs.removeAllViews()
+        fun tab(label: String, function: Boolean = true, onTap: (View) -> Unit) {
+            emojiTabs.addView(
+                TextView(context).apply {
+                    text = label
+                    gravity = Gravity.CENTER
+                    setTextColor(color(R.color.keyboard_key_text))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (label.length > 2) 13f else 17f)
+                    background = keyBackground(function)
+                    setOnClickListener { tap(it); onTap(it) }
+                },
+                LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dp(2f), dp(3f), dp(2f), dp(3f)) },
+            )
+        }
+        tab("ABC") { listener.onKey(KeyAction.Emoji) }
+        tab("🕘", function = false) { fillEmoji(recent.ifEmpty { Emoji.CATEGORIES.first().emoji }) }
+        for (category in Emoji.CATEGORIES) tab(category.icon, function = false) { fillEmoji(category.emoji) }
+        tab("⌫") { listener.onKey(KeyAction.Delete) }
+        fillEmoji(recent.ifEmpty { Emoji.CATEGORIES.first().emoji })
+    }
+
+    private fun fillEmoji(list: List<String>) {
+        emojiGrid.adapter = EmojiAdapter(list)
+        emojiGrid.scrollToPosition(0)
+    }
+
+    private inner class EmojiAdapter(private val list: List<String>) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            val cell = TextView(parent.context).apply {
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f))
+                background = StateListDrawable().apply {
+                    addState(intArrayOf(android.R.attr.state_pressed), rounded(R.color.keyboard_key_pressed, 8f))
+                }
+            }
+            return object : RecyclerView.ViewHolder(cell) {}
+        }
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            val emoji = list[position]
+            (holder.itemView as TextView).apply {
+                text = emoji
+                setOnClickListener { tap(it); listener.onEmoji(emoji) }
+            }
+        }
+
+        override fun getItemCount(): Int = list.size
+    }
+
+    // --- The Wirl button --------------------------------------------------------------------------
+
+    /** A tap records or stops; a swipe up or down switches language, as on the bubble. */
+    private inner class WirlButtonTouch : OnTouchListener {
+        private var downX = 0f
+        private var downY = 0f
+        private var swiped = false
+        private var moved = false
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouch(v: View, e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX
+                    downY = e.rawY
+                    swiped = false
+                    moved = false
+                    v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).start()
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
+                    if (abs(dx) > dp(8f) || abs(dy) > dp(8f)) moved = true
+                    if (!swiped) {
+                        val step = QuickSwitch.stepFor(dx, dy, dp(SWIPE_DP).toFloat())
+                        if (step != 0) {
+                            swiped = true
+                            tap(v)
+                            listener.onWirlSwipe(step)
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(80).start()
+                    if (e.actionMasked == MotionEvent.ACTION_UP && !swiped && !moved) {
+                        tap(v)
+                        listener.onWirlTap()
+                    }
+                }
+            }
+            return true
+        }
+    }
+
+    companion object {
+        const val STRIP_DP = 60f
+        const val BUTTON_DP = 44f
+        const val KEY_DP = 48f
+        /** Five rows of keys with their margins: the emoji page takes the same height, so nothing jumps. */
+        const val KEYS_AREA_DP = 5 * (KEY_DP + 6f)
+        const val EMOJI_COLUMNS = 8
+        /** A shorter swipe than on the bubble: the strip is low on the screen. */
+        const val SWIPE_DP = 28f
+        const val REPEAT_DELAY_MS = 400L
+        const val REPEAT_MS = 50L
+    }
+}
