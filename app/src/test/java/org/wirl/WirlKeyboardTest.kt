@@ -56,12 +56,17 @@ class WirlKeyboardTest {
         assertEquals("זסבהנמצתץ".map { it.toString() }, labels(rows[3]))
         assertFalse("no capitals in Hebrew", rows.flatten().any { it.action == KeyAction.Shift })
         assertTrue(labels(rows[4]).contains("עברית"))
+        // Staggered like Gboard: the top and bottom letter rows start half a key in, the middle row is full.
+        assertEquals(KeyAction.Gap, rows[1].first().action)
+        assertEquals(KeyAction.Text("ש"), rows[2].first().action)
+        assertEquals(KeyAction.Gap, rows[3].first().action)
     }
 
     @Test fun everyRowFitsTheWidth() {
         for (page in KeyboardPage.entries) for (language in KeyboardLanguage.entries) for (field in FieldKind.entries) {
             for (row in KeyboardLayouts.rows(page, language, field, shifted = false)) {
-                assertTrue("$page $language $field", row.sumOf { it.weight.toDouble() } <= 10.0)
+                // Every row fills the width exactly, so keys are the same size on every row and the rows line up.
+                assertEquals("$page $language $field", 10.0, row.sumOf { it.weight.toDouble() }, 0.001)
             }
         }
     }
