@@ -42,6 +42,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     private var page = KeyboardPage.LETTERS
     private var emojiShown = false
+    /** The clipboard page is showing in place of the keys. */
+    private var clipPageShown = false
+    private val clipStore by lazy { ClipStore(this) }
     private val shift = ShiftState()
     private var field = FieldKind.TEXT
 
@@ -72,6 +75,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
+        // While Wirl is the phone's keyboard, Android lets it see each copy, so the clipboard page keeps a history.
+        runCatching { clipboard.addPrimaryClipChangedListener(historyListener) }
     }
 
     override fun onCreateInputView(): View = WirlKeyboardView(this, this).also {
@@ -86,6 +91,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     private val clipboard by lazy { getSystemService(ClipboardManager::class.java) }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { refreshClip() }
+    private val historyListener = ClipboardManager.OnPrimaryClipChangedListener { captureClip() }
 
     /** The copy time of the clip last pasted from the chip, so the chip goes once it's used. */
     private var pastedClipAt: Long? = null
@@ -93,6 +99,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
+        captureClip()
+        chipShot = ClipScreenshots.recent(this, System.currentTimeMillis() - ClipChip.RECENT_MS, limit = 1)
+            .firstOrNull { it.id !in clipStore.hiddenScreenshots }
         // Moved to another field while dictating: nothing goes into the new one.
         if (!restarting && state != State.IDLE) discard("moved to another field")
         if (!restarting) clearUndo()
@@ -103,6 +112,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         field = FieldKind.of(info.inputType)
         page = KeyboardPage.LETTERS
         emojiShown = false
+        clipPageShown = false
         shift.follow(capsMode())
         render()
         refreshStrip()
@@ -127,6 +137,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     }
 
     override fun onDestroy() {
+        runCatching { clipboard.removePrimaryClipChangedListener(historyListener) }
         showing = false
         discard("keyboard closed")
         scope.cancel()
@@ -143,7 +154,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     private fun render() {
         val v = view ?: return
-        if (emojiShown) {
+        if (clipPageShown) {
+            v.showClipboard(clipPage(), ClipScreenshots.allowed(this))
+        } else if (emojiShown) {
             v.showEmoji(prefs.recentEmoji)
         } else {
             v.showKeys(
@@ -184,7 +197,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
                 shift.follow(capsMode())
                 render()
             }
-            KeyAction.Emoji -> { emojiShown = !emojiShown; render() }
+            KeyAction.Emoji -> { emojiShown = !emojiShown; clipPageShown = false; render() }
             KeyAction.Gap -> Unit
         }
     }
@@ -210,9 +223,21 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     private fun refreshClip() {
         val v = view ?: return
-        v.setClipboardAvailable(runCatching { clipboard.hasPrimaryClip() }.getOrDefault(false))
+        // The clipboard button opens the clipboard page, which has the history and screenshots even when nothing is copied.
+        v.setClipboardAvailable(true)
         if (state != State.IDLE) return v.showClip(null)
-        val clip = recentClip() ?: return v.showClip(null)
+        val clip = recentClip()
+        // A screenshot taken after the last copy shows in the chip, so it's one tap to paste, like a fresh copy.
+        val now = System.currentTimeMillis()
+        val shot = chipShot?.takeIf { ClipChip.shows(now, it.at, pastedClipAt) && it.at > (clip?.description?.timestamp ?: 0L) }
+        if (shot == null) chipShot = null
+        if (shot != null) {
+            val label = getString(R.string.keyboard_clip_screenshot)
+            v.showClip(label)
+            clipThumbnail(shot) { thumb -> if (thumb != null && view?.clipText?.text == label) view?.showClip(label, thumb) }
+            return
+        }
+        if (clip == null) return v.showClip(null)
         val image = isImage(clip)
         val sensitive = android.os.Build.VERSION.SDK_INT >= 33 &&
             clip.description.extras?.getBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE) == true
@@ -228,38 +253,198 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         }
     }
 
-    /** Pastes the recent clip: text is typed at the cursor; an image goes to the app if it takes images, else the app pastes it. */
+    /** Pastes the chip: the recent copy, or a screenshot taken since. */
     override fun onClipTap() {
+        chipShot?.let { shot ->
+            pastedClipAt = shot.at
+            pasteEntry(shot)
+            return refreshClip()
+        }
         paste(recentClip() ?: return refreshClip())
     }
 
-    /** The clipboard button: pastes what's there, however long ago it was copied. */
+    /** The clipboard button: opens the clipboard page (or closes it, back to the keys). */
     override fun onClipboardTap() {
-        val clip = runCatching { clipboard.primaryClip }.getOrNull()?.takeIf { it.itemCount > 0 } ?: return refreshClip()
-        paste(clip)
+        clipPageShown = !clipPageShown
+        emojiShown = false
+        if (clipPageShown) captureClip()
+        render()
     }
 
     private fun paste(clip: android.content.ClipData) {
         val ic = currentInputConnection ?: return
         val item = clip.getItemAt(0)
         if (isImage(clip)) {
-            val info = currentInputEditorInfo
-            val accepted = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(info ?: EditorInfo())
-                .any { wanted -> (0 until clip.description.mimeTypeCount).any { android.content.ClipDescription.compareMimeTypes(clip.description.getMimeType(it), wanted) } }
-            val sent = accepted && info != null && androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
-                ic,
-                info,
-                androidx.core.view.inputmethod.InputContentInfoCompat(item.uri, clip.description, null),
-                androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
-                null,
-            )
-            if (!sent) ic.performContextMenuAction(android.R.id.paste)
+            if (!commitImage(item.uri, clip.description)) ic.performContextMenuAction(android.R.id.paste)
         } else {
             val text = item.coerceToText(this)?.toString().orEmpty()
             if (text.isNotEmpty()) ic.commitText(text, 1) else ic.performContextMenuAction(android.R.id.paste)
         }
         pastedClipAt = clip.description.timestamp
         refreshClip()
+    }
+
+    /** Hands an image to the app when the field takes images. False when it doesn't. */
+    private fun commitImage(uri: android.net.Uri, description: android.content.ClipDescription): Boolean {
+        val ic = currentInputConnection ?: return false
+        val info = currentInputEditorInfo ?: return false
+        val accepted = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(info)
+            .any { wanted -> (0 until description.mimeTypeCount).any { android.content.ClipDescription.compareMimeTypes(description.getMimeType(it), wanted) } }
+        return accepted && androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
+            ic,
+            info,
+            androidx.core.view.inputmethod.InputContentInfoCompat(uri, description, null),
+            androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+            null,
+        )
+    }
+
+    // --- Clipboard history and page ------------------------------------------------------------------
+
+    /** A screenshot newer than the last copy, shown in the chip for a few minutes, as a fresh copy would be. */
+    private var chipShot: ClipEntry? = null
+
+    /** Takes the current copy into the history, once. Passwords (clips marked sensitive) are never kept. */
+    private fun captureClip() {
+        val clip = runCatching { clipboard.primaryClip }.getOrNull()?.takeIf { it.itemCount > 0 } ?: return
+        val copiedAt = clip.description.timestamp.takeIf { it > 0 } ?: System.currentTimeMillis()
+        if (copiedAt <= clipStore.lastCopyAt) return
+        clipStore.lastCopyAt = copiedAt
+        val sensitive = android.os.Build.VERSION.SDK_INT >= 33 &&
+            clip.description.extras?.getBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE) == true
+        if (sensitive || !field.allowsDictation) return
+        val id = java.util.UUID.randomUUID().toString()
+        if (isImage(clip)) {
+            val uri = clip.getItemAt(0).uri
+            val mime = clip.description.getMimeType(0)
+            // The copying app's permission to read the image may not last: keep a copy in Wirl's own storage.
+            Thread {
+                val file = java.io.File(clipStore.imageDir, "$id.${extensionFor(mime)}")
+                val saved = runCatching { contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } } != null }.getOrDefault(false)
+                if (saved) handler.post { addToHistory(ClipEntry(id, ClipEntry.Kind.IMAGE, image = file.absolutePath, mime = mime, at = copiedAt)) }
+            }.start()
+        } else {
+            val text = clip.getItemAt(0).coerceToText(this)?.toString() ?: return
+            addToHistory(ClipEntry(id, ClipEntry.Kind.TEXT, text = text, at = copiedAt))
+        }
+    }
+
+    private fun addToHistory(entry: ClipEntry) {
+        clipStore.save(ClipHistory.add(clipStore.load(), entry, System.currentTimeMillis()))
+        if (clipPageShown) render()
+    }
+
+    private fun extensionFor(mime: String?): String = when (mime) {
+        "image/jpeg" -> "jpg"
+        "image/gif" -> "gif"
+        "image/webp" -> "webp"
+        else -> "png"
+    }
+
+    private fun clipPage(): ClipHistory.Page {
+        val now = System.currentTimeMillis()
+        val shots = ClipScreenshots.recent(this, now - ClipHistory.SCREENSHOT_WINDOW_MS, limit = ClipHistory.MAX_SCREENSHOTS + clipStore.hiddenScreenshots.size)
+        return ClipHistory.page(clipStore.load(now), shots, clipStore.hiddenScreenshots, now)
+    }
+
+    /** A card was tapped: paste it, then go back to the keys. */
+    override fun onClipItemTap(entry: ClipEntry) {
+        pasteEntry(entry)
+        clipPageShown = false
+        render()
+    }
+
+    private fun pasteEntry(entry: ClipEntry) {
+        val ic = currentInputConnection ?: return
+        clearUndo()
+        if (entry.kind == ClipEntry.Kind.TEXT) {
+            ic.commitText(entry.text.orEmpty(), 1)
+            return
+        }
+        val uri = shareableImage(entry) ?: return refreshStrip(getString(R.string.keyboard_clip_gone))
+        val mime = entry.mime ?: "image/png"
+        val description = android.content.ClipDescription(getString(R.string.keyboard_clip_image), arrayOf(mime))
+        if (!commitImage(uri, description)) {
+            // The field doesn't take images: put it on the clipboard and let the app paste it (it may, as on Gboard).
+            runCatching { clipboard.setPrimaryClip(android.content.ClipData(description, android.content.ClipData.Item(uri))) }
+            clipStore.lastCopyAt = System.currentTimeMillis()
+            ic.performContextMenuAction(android.R.id.paste)
+        }
+    }
+
+    /** An address the app being typed in may read: Wirl's saved copy, or a screenshot copied into Wirl for this paste. */
+    private fun shareableImage(entry: ClipEntry): android.net.Uri? = runCatching {
+        val file = when (entry.kind) {
+            ClipEntry.Kind.IMAGE -> java.io.File(entry.image ?: return null).takeIf { it.exists() } ?: return null
+            ClipEntry.Kind.SCREENSHOT -> {
+                val dir = java.io.File(cacheDir, "paste").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+                val out = java.io.File(dir, "screenshot-${System.currentTimeMillis()}.${extensionFor(entry.mime)}")
+                contentResolver.openInputStream(android.net.Uri.parse(entry.image))?.use { input -> out.outputStream().use { input.copyTo(it) } } ?: return null
+                out
+            }
+            ClipEntry.Kind.TEXT -> return null
+        }
+        androidx.core.content.FileProvider.getUriForFile(this, "$packageName.clips", file)
+    }.getOrNull()
+
+    override fun onClipItemPin(entry: ClipEntry, pinned: Boolean) {
+        val now = System.currentTimeMillis()
+        if (entry.kind == ClipEntry.Kind.SCREENSHOT) {
+            // A pinned screenshot is copied into Wirl, so it stays even when newer ones come (or the photo is deleted).
+            val file = java.io.File(clipStore.imageDir, "${java.util.UUID.randomUUID()}.${extensionFor(entry.mime)}")
+            val saved = runCatching {
+                contentResolver.openInputStream(android.net.Uri.parse(entry.image))?.use { input -> file.outputStream().use { input.copyTo(it) } } != null
+            }.getOrDefault(false)
+            if (!saved) return refreshStrip(getString(R.string.keyboard_clip_gone))
+            clipStore.hiddenScreenshots = clipStore.hiddenScreenshots + entry.id
+            clipStore.save(clipStore.load(now) + ClipEntry(java.util.UUID.randomUUID().toString(), ClipEntry.Kind.IMAGE, image = file.absolutePath, mime = entry.mime, at = entry.at, pinned = true))
+        } else {
+            clipStore.save(ClipHistory.setPinned(clipStore.load(now), entry.id, pinned, now))
+        }
+        render()
+    }
+
+    override fun onClipItemDelete(entry: ClipEntry) {
+        if (entry.kind == ClipEntry.Kind.SCREENSHOT) {
+            // Only hidden from the page: the photo itself stays on the phone.
+            clipStore.hiddenScreenshots = clipStore.hiddenScreenshots + entry.id
+        } else {
+            clipStore.save(ClipHistory.remove(clipStore.load(), entry.id))
+        }
+        render()
+    }
+
+    override fun onClipAllowScreenshots() {
+        requestHideSelf(0)
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_KEYBOARD_SCREENSHOTS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        )
+    }
+
+    override fun clipThumbnail(entry: ClipEntry, done: (android.graphics.Bitmap?) -> Unit) {
+        val size = (160 * resources.displayMetrics.density).toInt()
+        Thread {
+            val bitmap = runCatching {
+                when (entry.kind) {
+                    ClipEntry.Kind.IMAGE -> decodeScaled(java.io.File(entry.image ?: return@runCatching null), size)
+                    ClipEntry.Kind.SCREENSHOT ->
+                        if (android.os.Build.VERSION.SDK_INT >= 29) contentResolver.loadThumbnail(android.net.Uri.parse(entry.image), android.util.Size(size, size), null)
+                        else contentResolver.openInputStream(android.net.Uri.parse(entry.image))?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }) }
+                    ClipEntry.Kind.TEXT -> null
+                }
+            }.getOrNull()
+            handler.post { done(bitmap) }
+        }.start()
+    }
+
+    private fun decodeScaled(file: java.io.File, size: Int): android.graphics.Bitmap? {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= size && bounds.outHeight / (sample * 2) >= size) sample *= 2
+        return android.graphics.BitmapFactory.decodeFile(file.absolutePath, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
     override fun onLanguageKeyLongPress() {

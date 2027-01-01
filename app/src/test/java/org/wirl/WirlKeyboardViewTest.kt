@@ -226,6 +226,45 @@ class WirlKeyboardViewTest {
         assertEquals(KeyAction.Text("a"), recorder.keys.last())
     }
 
+    @Test fun theClipboardPageShowsCardsAndPastesPinsAndDeletes() {
+        val pasted = mutableListOf<ClipEntry>()
+        val deleted = mutableListOf<ClipEntry>()
+        val view = WirlKeyboardView(context, object : WirlKeyboardView.Listener by Recorder() {
+            override fun onClipItemTap(entry: ClipEntry) { pasted += entry }
+            override fun onClipItemDelete(entry: ClipEntry) { deleted += entry }
+        })
+        val copy = ClipEntry("a", ClipEntry.Kind.TEXT, text = "hello there", at = 2)
+        val pin = ClipEntry("b", ClipEntry.Kind.TEXT, text = "pinned note", at = 1, pinned = true)
+        view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted = false))
+        view.showClipboard(ClipHistory.Page(listOf(copy), listOf(pin)), screenshotsAllowed = false)
+        assertEquals(View.GONE, view.keys.visibility)
+        assertEquals(View.VISIBLE, view.clipPage.visibility)
+        layOut(view)
+        val card = cardFor(view, "hello there")
+        card.performClick()
+        assertEquals(listOf(copy), pasted)
+        card.performLongClick()
+        layOut(view)
+        val actions = (cardFor(view, "hello there") as android.view.ViewGroup).let { it.getChildAt(it.childCount - 1) as android.view.ViewGroup }
+        actions.getChildAt(1).performClick()
+        assertEquals(listOf(copy), deleted)
+        view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted = false))
+        assertEquals(View.GONE, view.clipPage.visibility)
+    }
+
+    private fun layOut(view: View) {
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.AT_MOST))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+    }
+
+    private fun cardFor(view: WirlKeyboardView, description: String): View {
+        for (i in 0 until view.clipGrid.childCount) {
+            val child = view.clipGrid.getChildAt(i)
+            if (child.contentDescription?.toString() == description) return child
+        }
+        error("no card $description")
+    }
+
     @Test fun theKeysStayAboveTheNavigationBar() {
         val view = WirlKeyboardView(context, Recorder())
         val insets = androidx.core.view.WindowInsetsCompat.Builder()

@@ -26,5 +26,7 @@
     <color name="keyboard_key">#2B2A36</color>
     <color name="keyboard_key_function">#3A3650</color>
     <color name="keyboard_key_pressed">#4C4769</color>
+    <!-- Over a clipboard card: its Pin / Delete actions, and the Screenshot tag on a picture. -->
+    <color name="keyboard_scrim">#CC14121C</color>
     <color name="keyboard_key_text">@color/settings_text</color>
 </resources>
