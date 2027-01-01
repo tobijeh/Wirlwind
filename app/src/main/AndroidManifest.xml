@@ -50,23 +50,6 @@
         </activity>
 
         <activity
-            android:name=".ProcessTextActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|uiMode"
-            android:excludeFromRecents="true"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher"
-            android:roundIcon="@mipmap/ic_launcher_round"
-            android:label="@string/process_text_label"
-            android:taskAffinity=""
-            android:theme="@style/Theme.Wirl.Translucent">
-            <intent-filter>
-                <action android:name="android.intent.action.PROCESS_TEXT" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-        </activity>
-
-        <activity
             android:name=".SetupActivity"
             android:exported="false"
             android:label="@string/setup_title" />

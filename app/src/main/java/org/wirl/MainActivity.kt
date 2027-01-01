@@ -64,8 +64,6 @@ class MainActivity : AppCompatActivity() {
         }
         binding.doneCheckToggle.isChecked = prefs.showDoneCheck
         binding.doneCheckToggle.setOnCheckedChangeListener { _, checked -> prefs.showDoneCheck = checked }
-        binding.doneMessageToggle.isChecked = prefs.showDoneMessage
-        binding.doneMessageToggle.setOnCheckedChangeListener { _, checked -> prefs.showDoneMessage = checked }
 
         setUpBubbleAppearance()
 

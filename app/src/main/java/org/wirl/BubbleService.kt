@@ -225,7 +225,7 @@ class BubbleService : AccessibilityService() {
     )
 
     // ---------------------------------------------------------------------------------------------
-    // Actions: tap starts or stops dictation; hold cleans up the field, or undoes the last cleanup.
+    // Actions: tap starts or stops dictation. A long press does nothing.
 
     private val gestures = GestureMachine()
     private var recognizer: SpeechRecognizer? = null
@@ -255,70 +255,6 @@ class BubbleService : AccessibilityService() {
             GestureAction.StartRecording -> startDictation()
             GestureAction.StopRecording -> stopDictation()
             else -> Unit
-        }
-    }
-
-    private fun onHold() {
-        circle.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        val node = focusedEditable()
-        if (node == null) {
-            if (gestures.mode == GestureMachine.Mode.IDLE) toast(getString(R.string.no_field))
-            return
-        }
-        val key = fieldKey(node)
-        when (val action = gestures.onHold(key, node.realText())) {
-            is GestureAction.Undo -> undo(node, action.original)
-            GestureAction.Clean -> cleanUp(node, key)
-            else -> Unit
-        }
-    }
-
-    private fun undo(node: AccessibilityNodeInfo, original: String) {
-        if (!node.setFieldText(original, original.length)) return toast(getString(R.string.replace_failed))
-        if (prefs.showDoneMessage) showLabel(getString(R.string.undone), 1500)
-        scheduleCheck(0)
-    }
-
-    private fun cleanUp(node: AccessibilityNodeInfo, key: FieldKey) {
-        val original = node.realText()
-        val placeholder = FieldText.isPlaceholder(node.text?.toString(), node.hintText?.toString(), node.contentDescription?.toString())
-        // No valid cursor, or only a placeholder, means there's nothing the user wrote (realText is blank then).
-        if (original.isBlank() || placeholder) {
-            // Placeholder text is never sent to Claude.
-            gestures.finish()
-            return toast(getString(R.string.nothing_to_clean))
-        }
-
-        setState(State.BUSY)
-        job = scope.launch {
-            try {
-                val cleaned = ClaudeClient.clean(this@BubbleService, original)
-                val target = node.takeIf { it.refresh() } ?: focusedEditable()
-                when {
-                    cleaned.isBlank() -> {
-                        // Nothing intended to keep: leave the field as it is.
-                        gestures.finish()
-                        setState(State.IDLE)
-                        toast(getString(R.string.no_speech_heard))
-                    }
-                    // Claude answered the text instead of cleaning it up: leave the field as it is.
-                    SpeechGate.isReplyToSpeaker(original, cleaned) -> fail(getString(R.string.answered_not_cleaned))
-                    target == null -> fail(getString(R.string.no_field))
-                    target.realText() != original -> fail(getString(R.string.text_changed))
-                    cleaned == original -> succeed()
-                    !target.setFieldText(cleaned, cleaned.length) -> fail(getString(R.string.replace_failed))
-                    else -> {
-                        gestures.onCleaned(key, original, cleaned)
-                        succeed()
-                    }
-                }
-            } catch (e: CleanupException) {
-                fail(e.message ?: "Error")
-            } catch (e: Exception) {
-                // Anything else would leave the bubble stuck on "Cleaning up…" and ignoring taps.
-                Log.e(TAG, "Cleanup failed unexpectedly", e)
-                fail("Cleanup failed: ${e.javaClass.simpleName}")
-            }
         }
     }
 
@@ -764,7 +700,7 @@ class BubbleService : AccessibilityService() {
         setState(State.BUSY)
         hideLabel()
         job = scope.launch {
-            // Same pipeline as hold-to-clean. The text is inserted only after Claude has answered.
+            // The text is inserted only after Claude has answered.
             // The same decision as the Wirl keyboard: typed as heard, cleaned up, or the spoken words when Claude answered.
             val result = DictationCleanup.run(this@BubbleService, spoken, finish.alternatives, dictationMode, fromOnPhoneModel = whisperTiming != null)
             val cleaned = result.cleaned
@@ -813,7 +749,7 @@ class BubbleService : AccessibilityService() {
                 ),
             )
             if (note != null) showLabel(note, 3000)
-            if (inserted) {
+            if (inserted && prefs.showDoneCheck) {
                 setState(State.DONE)
                 handler.postDelayed(resetDoneRunnable, 1500)
             } else {
@@ -1042,19 +978,6 @@ class BubbleService : AccessibilityService() {
         return FieldKey(node.packageName?.toString().orEmpty(), node.viewIdResourceName.orEmpty(), bounds.left, bounds.top)
     }
 
-    private fun succeed() {
-        gestures.finish()
-        if (prefs.showDoneCheck) {
-            setState(State.DONE)
-            handler.postDelayed(resetDoneRunnable, 1500)
-        } else {
-            setState(State.IDLE)
-        }
-        if (prefs.showDoneMessage) showLabel(getString(R.string.cleaned_banner), 2500)
-        prefs.lastResult = "Cleaned up at ${java.text.DateFormat.getTimeInstance().format(java.util.Date())}"
-        scheduleCheck(0)
-    }
-
     /** Shows the reason in the bubble's label (it stays visible), and records it for the settings screen. */
     private fun fail(message: String) {
         gestures.finish()
@@ -1258,10 +1181,8 @@ class BubbleService : AccessibilityService() {
         /** This touch switched the model (a swipe up or down while recording). The rest of the touch is ignored. */
         private var switched = false
         private var velocity: VelocityTracker? = null
-        private val longPress = Runnable {
-            longFired = true
-            onHold()
-        }
+        /** A long press does nothing, but it isn't a tap either: releasing after it leaves the bubble as it was. */
+        private val longPress = Runnable { longFired = true }
 
         override fun onTouch(v: View, e: MotionEvent): Boolean {
             when (e.actionMasked) {

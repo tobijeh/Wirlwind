@@ -142,8 +142,6 @@
 
                 <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/doneCheckToggle" style="@style/Wirl_Row" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/done_check_toggle"/>
 
-                <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/doneMessageToggle" style="@style/Wirl_Row" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/done_message_toggle"/>
-
                 <TextView android:id="@+id/bubbleSizeLabel" style="@style/Wirl_Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"/>
 
                 <com.google.android.material.slider.Slider android:id="@+id/bubbleSize" android:layout_width="match_parent" android:layout_height="wrap_content" android:valueFrom="40" android:valueTo="80" android:stepSize="1"/>

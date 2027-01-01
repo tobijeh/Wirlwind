@@ -1,20 +1,16 @@
 # Wirl
 
 A floating bubble that cleans up dictated text with one tap, in any app (WhatsApp included).
-It also adds a **Clean up** button to the text-selection menu.
+To rework text that's already in a field, use **Ask** on the Wirl keyboard.
 
 Personal, sideloaded app. Min Android 8.0 (API 26).
 
 ## How it works
 
 - **Bubble.** An accessibility service draws the round teal Wirl bubble while a text field is focused.
-  - **Tap:** sends the field's text to Claude and replaces it with the cleaned version.
-  - **Long-press:** restores the original text (undo).
+  - **Tap:** starts dictation; tap again to stop and insert the cleaned-up text.
   - **Drag:** move it anywhere. The position is remembered.
   - Password fields are ignored, and the bubble never shows inside Wirl itself.
-  - If the text changes while it's cleaning, or the request fails, your text is left untouched.
-- **Selection menu.** Select text, then pick **Clean up** from the menu (it may be under ⋮).
-  In read-only text, the result is copied to the clipboard instead.
 
 Uses `claude-haiku-5-5` via the Messages API, with a 15-second timeout.
 
@@ -23,7 +19,6 @@ Uses `claude-haiku-5-5` via the Messages API, with a 15-second timeout.
 Speak, and the cleaned-up text appears where the cursor is, in any app.
 
 - **Tap the bubble** to start. The bubble turns red and a live transcript appears beside it. It stays three lines tall and scrolls to the newest words. Touch it to scroll back; auto-scroll resumes three seconds after your last touch. Tap the bubble again to stop.
-- **Hold the bubble** to clean up the text already in the field. Hold again, with the text unchanged, to put the original back.
 - Dictation uses Android's speech recognition, on-device when the phone supports it. Long pauses don't stop it; it keeps going until you tap.
 - Dictation tries the Google app recognizer, then Speech Services by Google, then the phone's default. The on-device recognizer is used first only when its offline pack is installed. Any language error moves on to the next recognizer.
 - **About → Developer options → Check Google recognizers** starts each of Google's recognizers (the backup engine) for a moment and reports which ones can open the microphone. It's for troubleshooting; it doesn't test the speech models on the phone. Results also go to Diagnostics.
@@ -31,9 +26,9 @@ Speak, and the cleaned-up text appears where the cursor is, in any app.
 - If your phone's language isn't supported, dictation uses English (US).
 - Your dictionary terms help the recognizer spell names correctly on Android 13 and later.
 - **Settings:** the microphone permission button, the language, and "Clean up dictation with AI". Turn the last one off to insert exactly what you said.
-- Dictated text is cleaned by Claude before it's inserted, using the same instructions and dictionary as hold-to-clean. If the call fails, Wirl inserts what you said and shows "Raw: cleanup failed" with the reason. If the field can't take text, it copies it to the clipboard.
+- Dictated text is cleaned by Claude before it's inserted, using the built-in instructions and your dictionary. If the call fails, Wirl inserts what you said and shows "Raw: cleanup failed" with the reason. If the field can't take text, it copies it to the clipboard.
 - Dictated text is pasted at the cursor, so the rest of the box is never rewritten. Your clipboard is restored afterwards.
-- Placeholder text (such as WhatsApp's "Message") is never treated as something you typed, and hold-to-clean says "Nothing to clean" for it.
+- Placeholder text (such as WhatsApp's "Message") is never treated as something you typed, and is never sent to Claude.
 - If dictation fails, the bubble shows the specific cause. **Settings → Diagnostics** keeps the last 20 attempts with the error code and any exception; **Copy** puts them on the clipboard.
 
 ## Personal dictionary
@@ -140,17 +135,13 @@ If that secret is missing, the build fails instead of publishing an APK that can
   It covers the API key, the accessibility service, the microphone, background activity, and a dictation test.
 - **Bubble size** (40–80 dp) and **opacity** (30–100%) sliders change the floating bubble
   instantly, with a live preview beside them.
-- **Show floating bubble** turns the bubble off without disabling the service. The selection menu
-  button keeps working either way.
+- **Show floating bubble** turns the bubble off without disabling the service.
 
 ## Troubleshooting
 
 - **Bubble doesn't appear:** check the accessibility service is still on. Some phones (Xiaomi,
   Samsung, Huawei) turn it off to save battery; set Wirl's battery usage to **Unrestricted**.
 - **"Invalid API key":** re-paste the key and tap **Save**. The screen shows its last 4 characters.
-- **"Couldn't replace text in this field":** a few apps don't allow text to be set by accessibility
-  services. Use the selection menu's **Clean up** instead.
-- **"Text too long to clean up":** the reply would exceed 1024 tokens. Clean it up in parts.
 
 ## Tests and CI
 

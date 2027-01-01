@@ -3,29 +3,20 @@ package org.wirl
 /** Identifies a text field closely enough to tell whether it's still the same one. */
 data class FieldKey(val packageName: String, val viewId: String, val left: Int, val top: Int)
 
-/** The last successful cleanup in a field: what it was before, and what it became. */
-data class CleanupRecord(val field: FieldKey, val original: String, val cleaned: String)
-
 sealed interface GestureAction {
     data object StartRecording : GestureAction
     data object StopRecording : GestureAction
-    data object Clean : GestureAction
-    /** Put back [original]. */
-    data class Undo(val original: String) : GestureAction
     data object Ignore : GestureAction
 }
 
 /**
- * Decides what a tap or a hold on the bubble should do.
- * Tap: start dictating, or stop it. Hold: clean up the field, or undo the last cleanup if the text is unchanged.
+ * Decides what a tap on the bubble should do: start dictating, or stop it.
  */
 class GestureMachine {
     enum class Mode { IDLE, RECORDING, PROCESSING }
 
     var mode: Mode = Mode.IDLE
         private set
-
-    private var lastCleanup: CleanupRecord? = null
 
     fun onTap(): GestureAction = when (mode) {
         Mode.IDLE -> {
@@ -39,38 +30,14 @@ class GestureMachine {
         Mode.PROCESSING -> GestureAction.Ignore
     }
 
-    /**
-     * A hold on the bubble. [field] is the focused field, or null if there isn't one.
-     * [currentText] is what the field holds right now.
-     */
-    fun onHold(field: FieldKey?, currentText: String): GestureAction {
-        if (mode != Mode.IDLE || field == null) return GestureAction.Ignore
-        val record = lastCleanup
-        if (record != null && record.field != field) lastCleanup = null
-        val current = lastCleanup
-        if (current != null && currentText == current.cleaned) {
-            // Undo only applies if nothing has been edited since the cleanup.
-            lastCleanup = null
-            return GestureAction.Undo(current.original)
-        }
-        mode = Mode.PROCESSING
-        return GestureAction.Clean
-    }
-
-    /** A cleanup succeeded; remember it so a hold can undo it. */
-    fun onCleaned(field: FieldKey, original: String, cleaned: String) {
-        lastCleanup = CleanupRecord(field, original, cleaned)
-    }
-
-    /** A cleanup or dictation has finished, successfully or not. */
+    /** A dictation has finished, successfully or not. */
     fun finish() {
         mode = Mode.IDLE
     }
 
-    /** Back to the start: idle, and no cleanup left to undo. Used when Wirl is turned off or on. */
+    /** Back to the start: idle. Used when Wirl is turned off or on. */
     fun reset() {
         mode = Mode.IDLE
-        lastCleanup = null
     }
 }
 
