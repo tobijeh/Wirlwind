@@ -31,7 +31,7 @@ class CleanupEvalTest {
         val alternatives: List<String>,
     )
 
-    private data class Result(val id: String, val pass: Boolean, val reason: String, val output: String)
+    private data class Result(val id: String, val pass: Boolean, val reason: String, val output: String, val timing: ClaudeCallTiming? = null)
 
     @Test fun cleanupMeetsTheQualityBar() {
         val key = System.getenv("ANTHROPIC_API_KEY")
@@ -46,18 +46,34 @@ class CleanupEvalTest {
         val rate = passed.toDouble() / results.size
         println("cleanup eval: $passed of ${results.size} passed (${"%.0f".format(rate * 100)}%)")
         results.filterNot { it.pass }.forEach { println("FAIL ${it.id}: ${it.reason}\n  output: ${it.output}") }
+        printSpeed(results.mapNotNull { it.timing })
         assertTrue("cleanup pass rate ${"%.0f".format(rate * 100)}% is below the 90% bar", rate >= 0.9)
     }
 
     private fun evaluate(api: ClaudeApi, key: String, case: Case): Result {
         val system = CleanupPrompt.build("", case.dictionary, case.input, case.alternatives)
+        var timing: ClaudeCallTiming? = null
         val output = try {
-            runBlocking { api.clean(key, system, case.input) }
+            runBlocking { api.clean(key, system, case.input) { timing = it } }
         } catch (e: CleanupException) {
-            return Result(case.id, false, "cleanup failed: ${e.message}", "")
+            return Result(case.id, false, "cleanup failed: ${e.message}", "", timing)
         }
         val (pass, reason) = judge(key, case, output)
-        return Result(case.id, pass, reason, output)
+        return Result(case.id, pass, reason, output, timing)
+    }
+
+    /** How long cleanup took on this run, so a speed change can be judged beside the pass rate. Build machines differ from phones. */
+    private fun printSpeed(timings: List<ClaudeCallTiming>) {
+        if (timings.isEmpty()) return
+        fun pct(values: List<Long>, p: Double) = values.sorted()[((values.size - 1) * p).toInt()]
+        val totals = timings.map { it.totalMs }
+        val firsts = timings.map { it.firstByteMs }
+        val tokens = timings.mapNotNull { it.outputTokens?.toLong() }
+        println(
+            "cleanup speed: total median ${pct(totals, 0.5)} ms, slowest 1 in 10 ${pct(totals, 0.9)} ms; " +
+                "first byte median ${pct(firsts, 0.5)} ms; output tokens median ${if (tokens.isEmpty()) "?" else pct(tokens, 0.5)}; " +
+                "thinking used in ${timings.count { it.thinkingUsed }} of ${timings.size}",
+        )
     }
 
     /** Asks the judge, and asks once more if its reply can't be read or the request fails, so one bad reply isn't a failed case. */
@@ -120,7 +136,12 @@ class CleanupEvalTest {
         out.parentFile?.mkdirs()
         val array = JSONArray()
         results.forEach {
-            array.put(JSONObject().put("id", it.id).put("pass", it.pass).put("reason", it.reason).put("output", it.output))
+            val entry = JSONObject().put("id", it.id).put("pass", it.pass).put("reason", it.reason).put("output", it.output)
+            it.timing?.let { t ->
+                entry.put("totalMs", t.totalMs).put("firstByteMs", t.firstByteMs).put("outputTokens", t.outputTokens ?: JSONObject.NULL)
+                    .put("thinking", t.thinkingUsed)
+            }
+            array.put(entry)
         }
         out.writeText(array.toString(2))
     }
