@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the clipboard page's images are shared: saved copies, and screenshots copied for one paste. -->
+<paths>
+    <files-path name="clips" path="clips/" />
+    <cache-path name="paste" path="paste/" />
+</paths>

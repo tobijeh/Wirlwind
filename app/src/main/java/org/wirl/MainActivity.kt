@@ -42,6 +42,8 @@ class MainActivity : AppCompatActivity() {
         /** Opens Settings on a page instead of Home. */
         const val EXTRA_PAGE = "org.wirl.page"
         const val PAGE_DICTATION = "dictation"
+        /** The Keyboard page, asking for the photos permission (from the clipboard page's Allow). */
+        const val PAGE_KEYBOARD_SCREENSHOTS = "keyboard_screenshots"
     }
 
     private lateinit var binding: ActivityMainBinding
@@ -207,6 +209,11 @@ class MainActivity : AppCompatActivity() {
         fun show(page: View) = pages.forEach { it.visibility = if (it === page) View.VISIBLE else View.GONE }
         // Setup's "Speech model downloaded" button opens the Dictation page directly.
         if (intent?.getStringExtra(EXTRA_PAGE) == PAGE_DICTATION) show(binding.pageDictation)
+        if (intent?.getStringExtra(EXTRA_PAGE) == PAGE_KEYBOARD_SCREENSHOTS) {
+            refreshKeyboardPage()
+            show(binding.pageKeyboard)
+            if (!ClipScreenshots.allowed(this)) photosPermission.launch(ClipScreenshots.PERMISSION)
+        }
         binding.rowDictation.setOnClickListener { show(binding.pageDictation) }
         binding.rowCleanup.setOnClickListener { show(binding.pageCleanup) }
         binding.rowBubble.setOnClickListener { show(binding.pageBubble) }
@@ -348,7 +355,14 @@ class MainActivity : AppCompatActivity() {
             prefs.keyboardKeyDp = value.toInt()
             showKeyHeightPreview(value.toInt())
         }
+        binding.keyboardScreenshotsAllow.setOnClickListener { photosPermission.launch(ClipScreenshots.PERMISSION) }
+        binding.keyboardClipboardClear.setOnClickListener {
+            ClipStore(this).clear()
+            android.widget.Toast.makeText(this, R.string.keyboard_clipboard_cleared, android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
+
+    private val photosPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { refreshKeyboardPage() }
 
     /** A row of keys at [keyDp], drawn like the keyboard's, so the height can be judged here. */
     private fun showKeyHeightPreview(keyDp: Int) {
@@ -388,6 +402,9 @@ class MainActivity : AppCompatActivity() {
         )
         binding.keyboardTurnOn.visibility = if (chosen) View.GONE else View.VISIBLE
         binding.keyboardTurnOn.setText(if (enabled) R.string.setup_keyboard_choose else R.string.setup_keyboard_turn_on)
+        val shots = ClipScreenshots.allowed(this)
+        binding.keyboardScreenshotsState.setText(if (shots) R.string.keyboard_screenshots_allowed else R.string.keyboard_screenshots_needed)
+        binding.keyboardScreenshotsAllow.visibility = if (shots) View.GONE else View.VISIBLE
     }
 
     private fun bindModelRow(row: ItemWhisperModelBinding, model: WhisperModel) {

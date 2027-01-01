@@ -167,7 +167,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(8f), 0, dp(8f), 0)
         }
-        stripIcon(clipboardButton, R.drawable.ic_keyboard_clipboard, R.string.keyboard_paste_clipboard) { listener.onClipboardTap() }
+        stripIcon(clipboardButton, R.drawable.ic_keyboard_clipboard, R.string.keyboard_clipboard_open) { listener.onClipboardTap() }
         strip.addView(clipboardButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
         stripIcon(cancelButton, R.drawable.ic_keyboard_close, R.string.keyboard_cancel) { listener.onCancelTap() }
         // ✕ is a small grey disc, so it reads as a button at a glance.
@@ -345,6 +345,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         stopRepeat()
         emojiPage.visibility = GONE
         clipPage.visibility = GONE
+        showClipboardOpen(false)
         keys.visibility = VISIBLE
         keys.removeAllViews()
         for (row in rows) {
@@ -538,6 +539,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         stopRepeat()
         keys.visibility = GONE
         clipPage.visibility = GONE
+        showClipboardOpen(false)
         emojiPage.visibility = VISIBLE
         emojiTabs.removeAllViews()
         emojiTabs.gravity = Gravity.CENTER_VERTICAL
@@ -669,11 +671,16 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         )
     }
 
+    /** The clipboard button is accent-tinted while its page is open, like the open emoji tab. */
+    private fun showClipboardOpen(open: Boolean) {
+        clipboardButton.imageTintList = ColorStateList.valueOf(color(if (open) R.color.settings_accent else R.color.keyboard_key_text))
+    }
+
     /** The card whose Pin / Delete actions are showing (after a long press), if any. */
     private var clipActionsFor: String? = null
 
     /**
-     * Shows the clipboard page in place of the keys: recent copies and screenshots, newest first, then pinned items. When
+     * Shows the clipboard page in place of the keys: the last copies and screenshots, newest first, then pinned items. When
      * screenshots can't be read yet, a card offers to allow them ([screenshotsAllowed]).
      */
     fun showClipboard(page: ClipHistory.Page, screenshotsAllowed: Boolean) {
@@ -682,10 +689,10 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         keys.visibility = GONE
         emojiPage.visibility = GONE
         clipPage.visibility = VISIBLE
+        showClipboardOpen(true)
         clipActionsFor = null
         val rows = mutableListOf<ClipRow>()
-        if (page.recent.isNotEmpty() || page.pinned.isEmpty()) rows += ClipRow.Header(context.getString(R.string.keyboard_clipboard_recent))
-        if (page.recent.isEmpty()) rows += ClipRow.Note(context.getString(R.string.keyboard_clipboard_empty))
+        if (page.isEmpty) rows += ClipRow.Note(context.getString(R.string.keyboard_clipboard_empty))
         page.recent.forEach { rows += ClipRow.Card(it) }
         if (!screenshotsAllowed) rows += ClipRow.Allow
         if (page.pinned.isNotEmpty()) {
@@ -784,8 +791,12 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 addState(intArrayOf(android.R.attr.state_pressed), rounded(R.color.keyboard_key_pressed, 12f))
                 addState(intArrayOf(), rounded(R.color.keyboard_key, 12f))
             }
+            // Pictures are clipped to the card's rounded corners.
+            card.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) =
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(12f).toFloat())
+            }
             card.clipToOutline = true
-            card.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
             val describe = when (entry.kind) {
                 ClipEntry.Kind.TEXT -> entry.text.orEmpty()
                 ClipEntry.Kind.IMAGE -> context.getString(R.string.keyboard_clip_image)

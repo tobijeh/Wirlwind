@@ -25,16 +25,19 @@ data class ClipEntry(
 }
 
 /**
- * The clipboard history's rules, as on Gboard: newest first, the same text copied again moves to the top, anything
- * not pinned goes after [KEEP_MS], and at most [MAX_RECENT] unpinned items are kept. Pinned items stay until unpinned.
- * Nothing here leaves the phone.
+ * The clipboard history's rules: newest first, the same text copied again moves to the top, and only the last
+ * [MAX_RECENT] unpinned copies are kept, with the latest [MAX_SCREENSHOTS] screenshots. Pinned items stay until
+ * unpinned. Nothing here leaves the phone.
  */
 object ClipHistory {
-    /** How long an unpinned item stays. */
-    const val KEEP_MS = 60 * 60 * 1000L
-
-    const val MAX_RECENT = 30
+    const val MAX_RECENT = 10
     const val MAX_PINNED = 30
+
+    /** How many of the latest screenshots the page shows. */
+    const val MAX_SCREENSHOTS = 3
+
+    /** How far back the page looks for screenshots, so the photo search stays small. */
+    const val SCREENSHOT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000L
 
     /** Longest text kept, so a huge copy can't bloat storage. */
     const val MAX_TEXT = 20_000
@@ -50,7 +53,7 @@ object ClipHistory {
     /** Drops what's too old or over the limits. */
     fun prune(list: List<ClipEntry>, now: Long): List<ClipEntry> {
         val pinned = list.filter { it.pinned }.take(MAX_PINNED)
-        val recent = list.filter { !it.pinned && now - it.at in 0..KEEP_MS }.sortedByDescending { it.at }.take(MAX_RECENT)
+        val recent = list.filter { !it.pinned }.sortedByDescending { it.at }.take(MAX_RECENT)
         return (recent + pinned).sortedByDescending { it.at }
     }
 
@@ -60,13 +63,13 @@ object ClipHistory {
     fun remove(list: List<ClipEntry>, id: String): List<ClipEntry> = list.filterNot { it.id == id }
 
     /**
-     * What the page shows: recent items (the history and [screenshots], newest first, minus [hidden] screenshots) and
-     * pinned items.
+     * What the page shows: recent items (the last copies and the latest [screenshots], newest first, minus [hidden]
+     * screenshots) and pinned items.
      */
     fun page(list: List<ClipEntry>, screenshots: List<ClipEntry>, hidden: Set<String>, now: Long): Page {
         val kept = prune(list, now)
         val pinnedImages = kept.mapNotNull { it.image }.toSet()
-        val shots = screenshots.filter { now - it.at in 0..KEEP_MS && it.id !in hidden && it.image !in pinnedImages }
+        val shots = screenshots.filter { it.id !in hidden && it.image !in pinnedImages }.sortedByDescending { it.at }.take(MAX_SCREENSHOTS)
         val recent = (kept.filter { !it.pinned } + shots).sortedByDescending { it.at }
         return Page(recent, kept.filter { it.pinned })
     }
@@ -161,5 +164,62 @@ class ClipStore(private val context: Context) {
         private const val KEY_ITEMS = "items"
         private const val KEY_HIDDEN = "hidden_screenshots"
         private const val KEY_LAST = "last_copy_at"
+    }
+}
+
+/**
+ * Recent screenshots for the clipboard page, read from the phone's photos with the user's permission. Only the
+ * Screenshots folder is read, and nothing is copied until it's pasted or pinned.
+ */
+object ClipScreenshots {
+    val PERMISSION: String =
+        if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_IMAGES else android.Manifest.permission.READ_EXTERNAL_STORAGE
+
+    fun allowed(context: Context): Boolean {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED) return true
+        // Android 14's "selected photos" access still shows the screenshots the user picked.
+        return android.os.Build.VERSION.SDK_INT >= 34 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
+    /** Whether a photo's folder is a screenshots folder ("Pictures/Screenshots/", "DCIM/Screenshots/"…). */
+    fun isScreenshotFolder(folder: String?): Boolean = folder?.contains("screenshot", ignoreCase = true) == true
+
+    /** Screenshots taken since [since] (ms), newest first, at most [limit]. Empty without permission. */
+    fun recent(context: Context, since: Long, limit: Int = 12): List<ClipEntry> {
+        if (!allowed(context)) return emptyList()
+        val images = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        @Suppress("DEPRECATION")
+        val folderColumn = if (android.os.Build.VERSION.SDK_INT >= 29) android.provider.MediaStore.MediaColumns.RELATIVE_PATH else android.provider.MediaStore.MediaColumns.DATA
+        val projection = arrayOf(
+            android.provider.MediaStore.MediaColumns._ID,
+            android.provider.MediaStore.MediaColumns.DATE_ADDED,
+            android.provider.MediaStore.MediaColumns.MIME_TYPE,
+            folderColumn,
+        )
+        val out = mutableListOf<ClipEntry>()
+        runCatching {
+            context.contentResolver.query(
+                images,
+                projection,
+                "${android.provider.MediaStore.MediaColumns.DATE_ADDED} >= ?",
+                arrayOf((since / 1000).toString()),
+                "${android.provider.MediaStore.MediaColumns.DATE_ADDED} DESC",
+            )?.use { c ->
+                while (c.moveToNext() && out.size < limit) {
+                    if (!isScreenshotFolder(c.getString(3))) continue
+                    val id = c.getLong(0)
+                    out += ClipEntry(
+                        id = "shot:$id",
+                        kind = ClipEntry.Kind.SCREENSHOT,
+                        image = android.content.ContentUris.withAppendedId(images, id).toString(),
+                        mime = c.getString(2) ?: "image/png",
+                        at = c.getLong(1) * 1000,
+                    )
+                }
+            }
+        }
+        return out
     }
 }
