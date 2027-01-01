@@ -186,6 +186,33 @@ class WirlKeyboardViewTest {
         assertEquals(View.VISIBLE, view.clipboardButton.visibility)
     }
 
+    @Test fun tapsBetweenKeysAndAtRowEndsStillLandOnAKey() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, false))
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val q = keyLabeled(view, "q")
+        val w = keyLabeled(view, "w")
+        assertEquals("no dead space between keys", q.right, w.left)
+        val a = keyLabeled(view, "a")
+        val row = a.parent as LinearLayout
+        val indent = row.getChildAt(0)
+        assertTrue("the A–L row starts with the indent", indent !== a)
+        indent.performClick()
+        assertEquals(KeyAction.Text("a"), recorder.keys.last())
+    }
+
+    @Test fun theKeysStayAboveTheNavigationBar() {
+        val view = WirlKeyboardView(context, Recorder())
+        val insets = androidx.core.view.WindowInsetsCompat.Builder()
+            .setInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars(), androidx.core.graphics.Insets.of(0, 0, 0, 120))
+            .build()
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(view, insets)
+        val base = (WirlKeyboardView.BOTTOM_DP * context.resources.displayMetrics.density).toInt()
+        assertTrue("room for the navigation bar under the keys", view.paddingBottom >= 120 + base - 1)
+    }
+
     @Test fun theUndoButtonIsDimmedUntilThereIsSomethingToUndo() {
         val recorder = Recorder()
         val view = WirlKeyboardView(context, recorder)
