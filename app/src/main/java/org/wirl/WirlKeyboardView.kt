@@ -135,12 +135,17 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         // On the right, like Gboard's microphone, so sliding it left to cancel has room, as with the bubble.
         val size = dp(BUTTON_DP)
         languageBadge.apply {
-            setTextColor(color(R.color.ink))
+            // The brand purple with white text, and a thin white edge so it stands off the button behind it.
+            setTextColor(android.graphics.Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(dp(3f), 0, dp(3f), 0)
-            background = rounded(R.color.settings_accent, 3f)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(3f).toFloat()
+                setColor(color(R.color.bubble_fill))
+                setStroke(dp(1f), android.graphics.Color.WHITE)
+            }
             visibility = GONE
         }
         // The badge sits on the button's top-right corner and slides with it.
