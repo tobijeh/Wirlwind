@@ -37,7 +37,7 @@ class KeyboardPageTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 shadowOf(Looper.getMainLooper()).idle()
-                assertEquals("Optional · not in use", activity.findViewById<TextView>(R.id.keyboardSummary).text.toString())
+                assertEquals("Not in use", activity.findViewById<TextView>(R.id.keyboardSummary).text.toString())
                 activity.findViewById<View>(R.id.rowKeyboard).performClick()
                 assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.pageKeyboard).visibility)
                 assertEquals("The Wirl keyboard is off.", activity.findViewById<TextView>(R.id.keyboardState).text.toString())

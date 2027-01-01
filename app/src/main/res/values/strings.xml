@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Wirl</string>
-    <string name="process_text_label">Clean up</string>
-    <string name="accessibility_description">Shows a floating bubble while you type. Tap it to clean up the text in the focused field with Claude. Long-press to undo. Wirl only reads the focused text field, and only when you tap the bubble.</string>
+    <string name="accessibility_description">Shows a floating bubble while you type. Tap it to dictate into the focused field, and tap again to type what you said. Wirl only reads the focused text field, and only when you use the bubble.</string>
 
     <string name="api_key_label">Anthropic API key</string>
     <string name="api_key_hint">sk-ant-…</string>
@@ -14,7 +13,6 @@
     <string name="open_settings">Open settings</string>
     <string name="bubble_toggle">Show floating bubble</string>
     <string name="done_check_toggle">Show green check when done</string>
-    <string name="done_message_toggle">Show \"Cleaned up\" message</string>
     <string name="bubble_toggle_summary">Appears while a text field is focused</string>
     <string name="bubble_size">Bubble size</string>
     <string name="bubble_size_value">Bubble size · %1$d dp</string>
@@ -25,16 +23,11 @@
     <string name="save">Save</string>
     <string name="saved">Saved</string>
 
-    <string name="cleaning">Cleaning up…</string>
-    <string name="cleaned_banner">Cleaned up · Hold bubble to undo.</string>
     <string name="restored">Original restored</string>
     <string name="nothing_to_undo">Nothing to undo</string>
-    <string name="no_text">Nothing to clean up</string>
     <string name="no_field">No text field focused</string>
-    <string name="text_changed">Text changed while cleaning, left as is</string>
-    <string name="replace_failed">Couldn\'t replace text in this field</string>
     <string name="copied">Cleaned text copied</string>
-    <string name="bubble_desc">Clean up text</string>
+    <string name="bubble_desc">Dictate</string>
     <string name="dictionary_title">Dictionary</string>
     <string name="dictionary_button">Dictionary · %1$d terms</string>
     <string name="dictionary_search">Search terms</string>
@@ -76,7 +69,6 @@
     <string name="dictation_notification_title">Wirl is listening</string>
     <string name="dictation_notification_text">Tap the bubble to stop</string>
     <string name="listening">Listening…</string>
-    <string name="undone">Undone</string>
     <string name="copied_paste">Copied, paste it in</string>
     <string name="cleanup_failed_raw">Cleanup failed, inserted what you said</string>
     <string name="raw_cleanup_failed">Raw: cleanup failed — %1$s</string>
@@ -101,7 +93,7 @@
     <string name="model_status_in_use">Ready · In use now</string>
     <string name="model_status_off">Ready · Tick to add it to quick switch</string>
     <string name="model_use_now">Use now</string>
-    <string name="quick_switch_hint">Tick the models you want to use. With more than one ticked, swipe the bubble up or down while recording to switch between them.</string>
+    <string name="quick_switch_hint">Tick the models you want to use. With more than one ticked, swipe up or down on the bubble, or on Say on the keyboard, to switch between them.</string>
     <string name="quick_switch_keep_one">Keep at least one model ticked.</string>
     <string name="quick_switch_demo_desc">Demo: while recording, swipe the bubble up or down to switch language. It shows EN, EN+, 粵 or 普 for a moment.</string>
     <string name="quick_switch_desc">Swipe up or down to switch language</string>
@@ -132,8 +124,6 @@
     <string name="whisper_download_failed">Download failed: %1$s</string>
     <string name="whisper_failed">%1$s couldn\'t transcribe the dictation: %2$s</string>
     <string name="transcribing">Transcribing…</string>
-    <string name="no_speech_heard">No speech heard</string>
-    <string name="answered_not_cleaned">Couldn\'t clean this up</string>
     <string name="slide_cancel">Cancel</string>
     <string name="slide_cancel_desc">Slide the bubble to cancel the recording</string>
     <string name="tile_label">Wirl</string>
@@ -157,7 +147,6 @@
     <string name="test_dictation_help">Troubleshooting: starts each of Google\'s speech recognizers (the backup engine) for a moment, to see whether it can open the microphone. It doesn\'t test the speech models on this phone or the AI cleanup.</string>
     <string name="test_running">Checking each Google recognizer…</string>
     <string name="test_needs_mic">Allow the microphone first, then run the test again.</string>
-    <string name="nothing_to_clean">Nothing to clean</string>
     <string name="style_notes_label">Personal style notes (optional)</string>
     <string name="style_notes_helper">Optional. Saved automatically.</string>
     <string name="reset_defaults">Reset to defaults</string>
@@ -185,14 +174,14 @@
     <string name="setup_title">Setup</string>
     <string name="header_tagline">Speak it. Get clean text.</string>
     <string name="section_claude">Claude cleanup</string>
-    <string name="section_claude_sub">Tidies what you dictate and what you select</string>
+    <string name="section_claude_sub">Tidies what you dictate before it\'s typed</string>
     <string name="section_dictation">Microphone</string>
     <string name="section_dictation_sub">Wirl needs it to hear you</string>
     <string name="mic_state_needed">Wirl can\'t use the microphone yet.</string>
-    <string name="section_speech">Speech model</string>
-    <string name="section_speech_sub">The language you speak, and the model on this phone that hears it</string>
-    <string name="section_bubble">Bubble</string>
-    <string name="section_bubble_sub">The floating button, and how it looks</string>
+    <string name="section_speech">Speech models</string>
+    <string name="section_speech_sub">The languages you speak, heard on this phone</string>
+    <string name="section_bubble">Floating bubble</string>
+    <string name="section_bubble_sub">A button that floats over any app when you tap a text box</string>
     <string name="section_dictionary">Dictionary and setup</string>
     <string name="section_dictionary_sub">Names to get right, and permissions</string>
     <string name="section_developer">Developer</string>
@@ -202,24 +191,34 @@
     <string name="model_name_cantonese">Cantonese (粵語)</string>
     <string name="model_name_mandarin">Mandarin (普通话)</string>
     <string name="chevron">›</string>
-    <string name="page_dictation">Dictation</string>
+    <string name="page_dictation">Speech models</string>
     <string name="page_cleanup">AI cleanup</string>
-    <string name="page_bubble">Bubble</string>
+    <string name="page_bubble">Floating bubble</string>
     <string name="page_about">About</string>
     <string name="settings_back">‹ Back</string>
     <string name="settings_tagline">Speak it. Get clean text.</string>
     <string name="status_on">Wirl is on</string>
     <string name="status_off">Wirl is off</string>
     <string name="status_subtitle">The bubble appears when you tap a text box</string>
+    <string name="status_subtitle_keyboard">You dictate with Say on the Wirl keyboard</string>
+    <string name="status_subtitle_off">Nothing shows in other apps until you turn it on</string>
+    <string name="home_group_ways">Ways to dictate</string>
+    <string name="home_group_shared">Used by both</string>
+    <string name="home_group_app">App</string>
+    <string name="scope_both">Used by the bubble and the keyboard</string>
+    <string name="scope_bubble">Bubble only</string>
+    <string name="scope_keyboard">Keyboard only</string>
+    <string name="summary_bubble_off">Off</string>
+    <string name="summary_bubble_hidden">Hidden while the Wirl keyboard is in use</string>
     <string name="health_ok">Everything is set up</string>
     <plurals name="health_attention">
         <item quantity="one">%d thing needs attention</item>
         <item quantity="other">%d things need attention</item>
     </plurals>
-    <string name="row_dictation">Dictation</string>
+    <string name="row_dictation">Speech models</string>
     <string name="row_cleanup">AI cleanup</string>
     <string name="row_dictionary">Dictionary</string>
-    <string name="row_bubble">Bubble</string>
+    <string name="row_bubble">Floating bubble</string>
     <string name="row_setup">Setup &amp; permissions</string>
     <string name="row_about">About</string>
     <string name="summary_dictation">%1$s · %2$s</string>
@@ -230,7 +229,7 @@
         <item quantity="one">%d term</item>
         <item quantity="other">%d terms</item>
     </plurals>
-    <string name="summary_bubble">Size and look</string>
+    <string name="summary_bubble">On · icon, size and look</string>
     <string name="summary_setup_all_set">All set</string>
     <plurals name="summary_setup_attention">
         <item quantity="one">%d needs attention</item>
@@ -269,7 +268,7 @@
     <string name="section_icon">Icon</string>
     <string name="section_icon_sub">The look of the floating button</string>
     <string name="section_appearance">Appearance</string>
-    <string name="section_appearance_sub">Size, opacity, and feedback</string>
+    <string name="section_appearance_sub">Size, opacity and feedback</string>
     <string name="icon_selected">%1$s, selected</string>
     <string name="icon_chat">Chat bubble icon</string>
     <string name="icon_mountains">Mountains icon</string>
@@ -397,12 +396,12 @@
     <string name="keyboard_words_forgotten">Learned words forgotten</string>
     <string name="keyboard_suggestion_keep">Keep %1$s as typed</string>
     <string name="keyboard_clipboard_cleared">Clipboard history cleared</string>
-    <string name="row_keyboard">Keyboard</string>
-    <string name="page_keyboard">Keyboard</string>
-    <string name="keyboard_page_intro">Optional. The Wirl keyboard puts the Wirl button above a basic English and Hebrew keyboard with emoji. Use it instead of the bubble if your phone keeps switching accessibility off. If the bubble works for you, you don\'t need it.</string>
-    <string name="summary_keyboard_off">Optional · not in use</string>
-    <string name="summary_keyboard_on">On, not chosen yet</string>
-    <string name="summary_keyboard_in_use">In use</string>
+    <string name="row_keyboard">Wirl keyboard</string>
+    <string name="page_keyboard">Wirl keyboard</string>
+    <string name="keyboard_page_intro">A keyboard with Wirl built in: Say to dictate, Ask to have Claude change your text, plus typing, emoji and your clipboard. Use it instead of the bubble, or alongside it. It needs no accessibility permission.</string>
+    <string name="summary_keyboard_off">Not in use</string>
+    <string name="summary_keyboard_on">Turned on, not chosen yet</string>
+    <string name="summary_keyboard_in_use">In use · %1$s</string>
     <string name="keyboard_state_off">The Wirl keyboard is off.</string>
     <string name="keyboard_state_on">The Wirl keyboard is on. Choose it to use it.</string>
     <string name="keyboard_state_in_use">The Wirl keyboard is in use.</string>

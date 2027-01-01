@@ -26,7 +26,7 @@ class DictationTimingTest {
     }
 
     @Test fun stagesThatDidNotRunAreLeftOut() {
-        // Google's recognizer has no Whisper stages, and hold-to-clean has no dictation stop.
+        // Google's recognizer has no Whisper stages, and a run may have no dictation stop.
         val lines = DictationTiming(insertMs = 10).lines()
         assertEquals(listOf("insert: 10 ms"), lines)
         assertTrue(DictationTiming().lines().isEmpty())

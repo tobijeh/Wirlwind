@@ -64,8 +64,6 @@ class MainActivity : AppCompatActivity() {
         }
         binding.doneCheckToggle.isChecked = prefs.showDoneCheck
         binding.doneCheckToggle.setOnCheckedChangeListener { _, checked -> prefs.showDoneCheck = checked }
-        binding.doneMessageToggle.isChecked = prefs.showDoneMessage
-        binding.doneMessageToggle.setOnCheckedChangeListener { _, checked -> prefs.showDoneMessage = checked }
 
         setUpBubbleAppearance()
 
@@ -245,7 +243,14 @@ class MainActivity : AppCompatActivity() {
     /** The home screen: the on/off line, the health line, and each row's current value. */
     private fun refreshHome() {
         binding.statusTitle.setText(if (prefs.bubbleEnabled) R.string.status_on else R.string.status_off)
-        binding.statusSubtitle.setText(R.string.status_subtitle)
+        val keyboardInUse = WirlKeyboardStatus.isEnabled(this) && WirlKeyboardStatus.isDefault(this)
+        binding.statusSubtitle.setText(
+            when {
+                keyboardInUse -> R.string.status_subtitle_keyboard
+                prefs.bubbleEnabled -> R.string.status_subtitle
+                else -> R.string.status_subtitle_off
+            },
+        )
         val missing = HomeSummary.needingAttention(SetupActivity.status(this))
         binding.healthLine.text = if (missing == 0) {
             getString(R.string.health_ok)
@@ -265,14 +270,21 @@ class MainActivity : AppCompatActivity() {
         val terms = DictionarySync.visible(prefs.dictionary).size
         binding.dictionarySummary.text = resources.getQuantityString(R.plurals.summary_dictionary, terms, terms)
         refreshComputerSync(PairedComputers.list.value, DictionarySyncEngine.running.value)
-        binding.bubbleSummary.setText(R.string.summary_bubble)
-        binding.keyboardSummary.setText(
+        binding.bubbleSummary.setText(
             when {
-                WirlKeyboardStatus.isEnabled(this) && WirlKeyboardStatus.isDefault(this) -> R.string.summary_keyboard_in_use
-                WirlKeyboardStatus.isEnabled(this) -> R.string.summary_keyboard_on
-                else -> R.string.summary_keyboard_off
+                !prefs.bubbleEnabled -> R.string.summary_bubble_off
+                keyboardInUse -> R.string.summary_bubble_hidden
+                else -> R.string.summary_bubble
             },
         )
+        binding.keyboardSummary.text = when {
+            keyboardInUse -> getString(
+                R.string.summary_keyboard_in_use,
+                KeyboardLanguage.entries.filter { it in prefs.keyboardLanguages }.joinToString(", ") { it.settingsName(this) },
+            )
+            WirlKeyboardStatus.isEnabled(this) -> getString(R.string.summary_keyboard_on)
+            else -> getString(R.string.summary_keyboard_off)
+        }
         refreshKeyboardPage()
         if (missing == 0) {
             binding.setupSummary.text = getString(R.string.summary_setup_all_set)
@@ -824,3 +836,7 @@ class MainActivity : AppCompatActivity() {
         return splitter.any { ComponentName.unflattenFromString(it) == expected }
     }
 }
+
+/** The language's name as Settings shows it. */
+private fun KeyboardLanguage.settingsName(context: android.content.Context): String =
+    context.getString(if (this == KeyboardLanguage.HEBREW) R.string.keyboard_language_hebrew else R.string.keyboard_language_english)

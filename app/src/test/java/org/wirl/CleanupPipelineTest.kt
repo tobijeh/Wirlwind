@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Hold-to-clean and dictation both use [CleanupPipeline], so the same transcript must give the same request and result. */
+/** Dictation cleanup goes through [CleanupPipeline], so the same transcript must give the same request and result. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class CleanupPipelineTest {
@@ -42,18 +42,18 @@ class CleanupPipelineTest {
         server.enqueue(MockResponse().setBody("""{"content":[{"type":"text","text":"$text"}],"stop_reason":"end_turn"}"""))
     }
 
-    @Test fun dictationGivesTheSameOutputAsHoldToClean() = runBlocking<Unit> {
+    @Test fun theSameTranscriptGivesTheSameRequestAndOutput() = runBlocking<Unit> {
         val transcript = "um i'm meeting salad at noon like tomorrow"
         reply("I'm meeting Sela at noon tomorrow.")
-        val holdResult = pipeline().clean(transcript)
-        val holdRequest = server.takeRequest().body.readUtf8()
+        val firstResult = pipeline().clean(transcript)
+        val firstRequest = server.takeRequest().body.readUtf8()
 
         reply("I'm meeting Sela at noon tomorrow.")
-        val dictationResult = pipeline().clean(transcript)
-        val dictationRequest = server.takeRequest().body.readUtf8()
+        val secondResult = pipeline().clean(transcript)
+        val secondRequest = server.takeRequest().body.readUtf8()
 
-        assertEquals(holdResult, dictationResult)
-        assertEquals(holdRequest, dictationRequest)
+        assertEquals(firstResult, secondResult)
+        assertEquals(firstRequest, secondRequest)
     }
 
     @Test fun cleanupSendsTheInstructionsAndTheRelevantDictionary() = runBlocking<Unit> {
@@ -65,18 +65,18 @@ class CleanupPipelineTest {
         assertTrue(system.contains("\"Sela\" (mishearings: salad)"))
     }
 
-    @Test fun bothPathsUseTheSameModel() = runBlocking<Unit> {
+    @Test fun cleanupAlwaysUsesTheSameModel() = runBlocking<Unit> {
         reply("ok")
-        pipeline().clean("hold this text")
+        pipeline().clean("dictated text")
         assertEquals("claude-haiku-5-5", JSONObject(server.takeRequest().body.readUtf8()).getString("model"))
         reply("ok")
         pipeline().clean("dictated text", alternatives = listOf("dictated text two"))
         assertEquals("claude-haiku-5-5", JSONObject(server.takeRequest().body.readUtf8()).getString("model"))
     }
 
-    @Test fun holdToCleanSendsNoAlternatives() = runBlocking<Unit> {
+    @Test fun noAlternativesMeansNoneAreSent() = runBlocking<Unit> {
         reply("ok")
-        pipeline().clean("hold this text")
+        pipeline().clean("dictated text")
         val system = JSONObject(server.takeRequest().body.readUtf8()).getString("system")
         assertFalse(system.contains("alternative transcriptions"))
     }
@@ -100,12 +100,12 @@ class CleanupPipelineTest {
     /** The system prompt the API received for the last request. */
     private fun lastSystemPrompt(): String = JSONObject(server.takeRequest().body.readUtf8()).getString("system")
 
-    @Test fun holdToCleanAndDictationBothUseTheNewCorePrompt() {
+    @Test fun cleanupUsesTheCorePromptAndSendsAlternativesOnlyWhenGiven() {
         server.enqueue(MockResponse().setBody("""{"content":[{"type":"text","text":"Hi."}]}"""))
         runBlocking { pipeline().clean("hi") }
-        val holdToClean = lastSystemPrompt()
-        assertTrue(holdToClean.startsWith(CleanupPrompt.CORE))
-        assertFalse("hold-to-clean never sends alternatives", holdToClean.contains("Alternative 1"))
+        val plain = lastSystemPrompt()
+        assertTrue(plain.startsWith(CleanupPrompt.CORE))
+        assertFalse("no alternatives, none sent", plain.contains("Alternative 1"))
 
         server.enqueue(MockResponse().setBody("""{"content":[{"type":"text","text":"Hi."}]}"""))
         runBlocking { pipeline().clean("hi", listOf("high")) }
