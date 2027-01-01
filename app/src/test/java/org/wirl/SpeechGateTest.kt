@@ -14,6 +14,23 @@ class SpeechGateTest {
         }
     }
 
+    @Test fun aMurmurOnlyRecordingCallsNoClaude() {
+        // An accidental recording that only hears "Hmm" isn't sent, so Claude can't answer it ("I'm not sure.").
+        for (murmur in listOf("Hmm.", "Um, uh.", "Mmm", "Hmm hmm.", "Uhm...")) {
+            assertFalse("no Claude call for: $murmur", SpeechGate.callsClaude(SpeechGate.spokenWords(murmur)))
+        }
+        assertTrue(SpeechGate.callsClaude(SpeechGate.spokenWords("Um, yes")))
+    }
+
+    @Test fun aChatReplyToAFewWordsIsCaught() {
+        assertTrue(SpeechGate.isReplyToSpeaker("Okay.", "I'm not sure."))
+        assertTrue(SpeechGate.isReplyToSpeaker("Yeah so", "Sorry, I didn't catch that."))
+        // The speaker's own words come back, so it's a cleanup.
+        assertFalse(SpeechGate.isReplyToSpeaker("I'm not sure", "I'm not sure."))
+        assertFalse(SpeechGate.isReplyToSpeaker("im good", "I'm good."))
+        assertFalse("one word back is too little to judge", SpeechGate.isReplyToSpeaker("aim", "I'm."))
+    }
+
     @Test fun realSpeechCallsClaude() {
         assertTrue(SpeechGate.callsClaude(SpeechGate.spokenWords("[beep] see you at 6")))
     }
