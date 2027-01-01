@@ -159,8 +159,11 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         }
         // The badge sits on the button's top-right corner and slides with it.
         wirlBox.clipChildren = false
-        wirlBox.addView(wirlButton, FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or Gravity.START))
+        // Everything in the strip shares one centre line: the button fills its box, and the badge hangs off its top-right
+        // corner without moving it.
+        wirlBox.addView(wirlButton, FrameLayout.LayoutParams(size, size, Gravity.CENTER_VERTICAL or Gravity.START))
         wirlBox.addView(languageBadge, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(13f), Gravity.TOP or Gravity.END))
+        languageBadge.translationY = -dp(5f).toFloat()
         // The pill, drawn as the bubble's: light purple with "‹  Cancel", red once sliding far enough. The button is its knob,
         // at the right end, and sits on top of it.
         slideTrack.apply {
@@ -178,11 +181,11 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         val slideArea = FrameLayout(context).apply { clipChildren = false }
         slideArea.addView(
             slideTrack,
-            FrameLayout.LayoutParams(dp(KeyboardSlide.TRAVEL_DP) + size, size, Gravity.BOTTOM or Gravity.END).apply { marginEnd = dp(8f) },
+            FrameLayout.LayoutParams(dp(KeyboardSlide.TRAVEL_DP) + size, size, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = dp(8f) },
         )
-        slideArea.addView(wirlBox, FrameLayout.LayoutParams(size + dp(8f), size + dp(6f), Gravity.BOTTOM or Gravity.END))
+        slideArea.addView(wirlBox, FrameLayout.LayoutParams(size + dp(8f), size, Gravity.CENTER_VERTICAL or Gravity.END))
         strip.clipChildren = false
-        strip.addView(slideArea, LayoutParams(dp(KeyboardSlide.TRAVEL_DP) + size + dp(8f), size + dp(6f)))
+        strip.addView(slideArea, LayoutParams(dp(KeyboardSlide.TRAVEL_DP) + size + dp(8f), size))
         wirlButton.setDiameter(size)
         wirlButton.contentDescription = context.getString(R.string.keyboard_wirl_button)
         wirlButton.setOnTouchListener(WirlButtonTouch())
