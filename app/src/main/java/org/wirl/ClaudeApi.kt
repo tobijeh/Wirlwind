@@ -35,6 +35,29 @@ class ClaudeApi(
         systemPrompt: String,
         text: String,
         onTiming: (ClaudeCallTiming) -> Unit = {},
+    ): String = send(apiKey, requestBody(systemPrompt, text), client, onTiming) { parseResponse(it) }
+
+    /**
+     * Ask Claude: carries out a spoken instruction on the field's text. [userTurn] comes from [EditPrompt.userTurn].
+     * Its own longer limits, since a rewrite can be longer than a dictation. Throws [CleanupException] with a short message.
+     */
+    suspend fun edit(
+        apiKey: String,
+        systemPrompt: String,
+        userTurn: String,
+        onTiming: (ClaudeCallTiming) -> Unit = {},
+    ): String = send(apiKey, editRequestBody(systemPrompt, userTurn), editClient, onTiming) { parseEditResponse(it) }
+
+    private val editClient: OkHttpClient by lazy {
+        client.newBuilder().callTimeout(EDIT_TIMEOUT_S, TimeUnit.SECONDS).readTimeout(EDIT_TIMEOUT_S, TimeUnit.SECONDS).build()
+    }
+
+    private suspend fun send(
+        apiKey: String,
+        body: String,
+        http: OkHttpClient,
+        onTiming: (ClaudeCallTiming) -> Unit,
+        parse: (String) -> String,
     ): String = withContext(Dispatchers.IO) {
         val timer = CallTimer()
         val request = Request.Builder()
@@ -42,21 +65,21 @@ class ClaudeApi(
             .header("x-api-key", apiKey)
             .header("anthropic-version", "2023-06-01")
             .header("content-type", "application/json")
-            .post(requestBody(systemPrompt, text).toRequestBody(JSON))
+            .post(body.toRequestBody(JSON))
             .tag(CallTimer::class.java, timer)
             .build()
 
         var outputTokens: Int? = null
         var thinking = false
         try {
-            client.newCall(request).execute().use { response ->
+            http.newCall(request).execute().use { response ->
                 val raw = response.body?.string().orEmpty()
                 if (!response.isSuccessful) throw CleanupException(errorMessage(response.code, raw))
                 parseUsage(raw).let { (tokens, usedThinking) ->
                     outputTokens = tokens
                     thinking = usedThinking
                 }
-                parseResponse(raw)
+                parse(raw)
             }
         } catch (e: CleanupException) {
             throw e
@@ -126,6 +149,10 @@ class ClaudeApi(
         const val ENDPOINT = "https://api.anthropic.com/v1/messages"
         const val MODEL = "claude-haiku-5-5"
         const val MAX_TOKENS = 1024
+
+        /** Ask Claude's limits: a rewrite or translation can be several times longer than a dictation. */
+        const val EDIT_MAX_TOKENS = 4096
+        const val EDIT_TIMEOUT_S = 45L
         private val JSON = "application/json".toMediaType()
 
         /** One client for the whole app, so its connections are kept and reused. */
@@ -148,6 +175,29 @@ class ClaudeApi(
             // The text goes in as a dictation to clean up, never as a message to answer.
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", CleanupPrompt.userTurn(text))))
             .toString()
+
+        /** An Ask Claude request: the same model and thinking as cleanup, more room for the reply. */
+        fun editRequestBody(systemPrompt: String, userTurn: String): String = JSONObject()
+            .put("model", MODEL)
+            .put("max_tokens", EDIT_MAX_TOKENS)
+            .put("thinking", JSONObject().put("type", "adaptive"))
+            .put("output_config", JSONObject().put("effort", "low"))
+            .put("system", systemPrompt)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", userTurn)))
+            .toString()
+
+        /** An Ask Claude reply's text, without echoed tags. A cut-off reply is refused, never half-applied. */
+        fun parseEditResponse(raw: String): String {
+            val json = JSONObject(raw)
+            if (json.optString("stop_reason") == "max_tokens") throw CleanupException("Too long for Claude to finish")
+            val content = json.getJSONArray("content")
+            val out = StringBuilder()
+            for (i in 0 until content.length()) {
+                val block = content.getJSONObject(i)
+                if (block.optString("type") == "text") out.append(block.optString("text"))
+            }
+            return EditPrompt.clean(out.toString())
+        }
 
         /** The output token count and whether the reply used thinking, from a reply body. */
         fun parseUsage(raw: String): Pair<Int?, Boolean> {

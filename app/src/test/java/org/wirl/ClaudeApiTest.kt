@@ -215,4 +215,49 @@ class ClaudeApiTest {
         assertEquals("adaptive", body.getJSONObject("thinking").getString("type"))
         assertEquals("low", body.getJSONObject("output_config").getString("effort"))
     }
+
+    @Test fun askClaudeSendsTheInstructionAndTextWithMoreRoom() = runBlocking<Unit> {
+        reply(200, textReply("Hi Sam,\\n\\nSee you at 5.\\n\\nThanks"))
+        val turn = EditPrompt.userTurn("make this an email", "see you at 5", part = false)
+        val out = api().edit("sk-test", "EDIT SYSTEM", turn)
+        assertEquals("Hi Sam,\n\nSee you at 5.\n\nThanks", out)
+
+        val body = JSONObject(server.takeRequest().body.readUtf8())
+        assertEquals("claude-haiku-5-5", body.getString("model"))
+        assertEquals(ClaudeApi.EDIT_MAX_TOKENS, body.getInt("max_tokens"))
+        assertEquals("adaptive", body.getJSONObject("thinking").getString("type"))
+        assertEquals("low", body.getJSONObject("output_config").getString("effort"))
+        assertEquals("EDIT SYSTEM", body.getString("system"))
+        val content = body.getJSONArray("messages").getJSONObject(0).getString("content")
+        assertEquals(turn, content)
+        assertTrue(content.startsWith("Instruction (spoken): make this an email"))
+        assertTrue(content.endsWith("<text>\nsee you at 5\n</text>"))
+        // Ask Claude never sends the dictation framing.
+        assertFalse(content.contains(CleanupPrompt.USER_INTRO))
+    }
+
+    @Test fun askClaudeStripsEchoedTagsAndKeepsInnerLineBreaks() = runBlocking<Unit> {
+        reply(200, textReply("<text>\\n- eggs\\n- milk\\n</text>"))
+        assertEquals("- eggs\n- milk", api().edit("sk-test", "s", "t").trim())
+    }
+
+    @Test fun askClaudeRefusesACutOffReply() = runBlocking<Unit> {
+        reply(200, """{"content":[{"type":"text","text":"Part"}],"stop_reason":"max_tokens"}""")
+        try {
+            api().edit("sk-test", "s", "t")
+            fail("Expected a CleanupException")
+        } catch (e: CleanupException) {
+            assertEquals("Too long for Claude to finish", e.message)
+        }
+    }
+
+    @Test fun askClaudeReportsErrorsLikeCleanup() = runBlocking<Unit> {
+        reply(401, "{}")
+        try {
+            api().edit("sk-test", "s", "t")
+            fail("Expected a CleanupException")
+        } catch (e: CleanupException) {
+            assertEquals("Invalid API key", e.message)
+        }
+    }
 }

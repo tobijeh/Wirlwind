@@ -24,14 +24,20 @@ class WirlKeyboardViewTest {
         val emoji = mutableListOf<String>()
         override fun onKey(action: KeyAction) { keys += action }
         override fun onEmoji(emoji: String) { this.emoji += emoji }
-        override fun onWirlTap() = Unit
+        var wirlTaps = 0
+        override fun onWirlTap() { wirlTaps++ }
         override fun onWirlSwipe(step: Int) = Unit
-        override fun onWirlCancel() = Unit
         override fun onClipTap() = Unit
         var settingsTapped = false
         override fun onSettingsTap() { settingsTapped = true }
         var clipboardTapped = false
         override fun onClipboardTap() { clipboardTapped = true }
+        var askTapped = false
+        override fun onAskTap() { askTapped = true }
+        var undoTapped = false
+        override fun onUndoTap() { undoTapped = true }
+        var cancelTapped = false
+        override fun onCancelTap() { cancelTapped = true }
         override fun onLanguageKeyLongPress() = Unit
     }
 
@@ -135,6 +141,79 @@ class WirlKeyboardViewTest {
         assertTrue(view.clipboardButton.isEnabled)
         view.clipboardButton.performClick()
         assertTrue(recorder.clipboardTapped)
+    }
+
+    @Test fun askClaudeSitsLeftOfTheWirlButtonAndHidesWhileRecording() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        assertEquals(View.VISIBLE, view.askButton.visibility)
+        assertEquals(context.getString(R.string.keyboard_ask_claude), view.askButton.contentDescription)
+        assertEquals(R.drawable.ic_keyboard_ask, org.robolectric.Shadows.shadowOf(view.askIcon.drawable).createdFromResId)
+        assertTrue("left of the Wirl button", view.askButton.right <= view.wirlBox.left)
+        view.askButton.performClick()
+        assertTrue(recorder.askTapped)
+        view.setAskAvailable(false)
+        assertEquals(0.4f, view.askButton.alpha, 0.01f)
+        view.setAskAvailable(true)
+        assertEquals(1f, view.askButton.alpha, 0.01f)
+    }
+
+    @Test fun askAndSayAreMatchingPills() {
+        val view = WirlKeyboardView(context, Recorder())
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        assertEquals(view.sayPill.width, view.askButton.width)
+        assertEquals(view.sayPill.height, view.askButton.height)
+        assertEquals("Say", view.sayLabel.text.toString())
+        view.setWirlState(BubbleView.State.RECORDING)
+        assertEquals("Stop", view.sayLabel.text.toString())
+        view.setWirlState(BubbleView.State.IDLE)
+        assertEquals("Say", view.sayLabel.text.toString())
+    }
+
+    @Test fun theCrossReplacesTheClipboardButtonAndCancels() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        assertEquals(View.GONE, view.cancelButton.visibility)
+        view.showCancel(true)
+        assertEquals(View.VISIBLE, view.cancelButton.visibility)
+        assertEquals(View.GONE, view.clipboardButton.visibility)
+        view.cancelButton.performClick()
+        assertTrue(recorder.cancelTapped)
+        view.showCancel(false)
+        assertEquals(View.VISIBLE, view.clipboardButton.visibility)
+    }
+
+    @Test fun theUndoButtonIsDimmedUntilThereIsSomethingToUndo() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        assertEquals(false, view.undoButton.isEnabled)
+        assertEquals(context.getString(R.string.keyboard_undo_last), view.undoButton.contentDescription)
+        view.setUndoAvailable(true)
+        assertTrue(view.undoButton.isEnabled)
+        view.undoButton.performClick()
+        assertTrue(recorder.undoTapped)
+    }
+
+    @Test fun holdingAPillRecordsUntilLetGoAndATapStartsOrSends() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        fun touch(action: Int, time: Long) = view.sayPill.dispatchTouchEvent(android.view.MotionEvent.obtain(0, time, action, 10f, 10f, 0))
+        // A quick tap: one start.
+        touch(android.view.MotionEvent.ACTION_DOWN, 0)
+        touch(android.view.MotionEvent.ACTION_UP, 50)
+        assertEquals(1, recorder.wirlTaps)
+        // Hold: recording starts after the hold time, and letting go sends.
+        touch(android.view.MotionEvent.ACTION_DOWN, 100)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(WirlKeyboardView.HOLD_MS + 50, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(2, recorder.wirlTaps)
+        view.recording = true
+        touch(android.view.MotionEvent.ACTION_UP, 900)
+        assertEquals(3, recorder.wirlTaps)
     }
 
     @Test fun holdingALetterShowsItAboveTheKey() {

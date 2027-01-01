@@ -13,6 +13,7 @@ import android.os.PowerManager
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputMethodManager
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -53,8 +54,18 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     private var attemptStart = 0L
     private var stopTappedAt = 0L
 
+    /** True while the recording is an Ask Claude instruction rather than a dictation. */
+    private var asking = false
+
+    /** Wirl's last change (dictated text, or Claude's edit), for the undo button. Cleared on typing or a new field. */
+    private var undo: FieldEdit.Undo? = null
+
+    /** The field's selection, as last reported, for fields that don't give their whole text. */
+    private var selStart = -1
+    private var selEnd = -1
+
     private val backToIdle = Runnable {
-        if (state == State.IDLE) view?.wirlButton?.setState(BubbleView.State.IDLE)
+        if (state == State.IDLE) view?.setWirlState(BubbleView.State.IDLE)
         refreshStrip()
     }
 
@@ -84,6 +95,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
         // Moved to another field while dictating: nothing goes into the new one.
         if (!restarting && state != State.IDLE) discard("moved to another field")
+        if (!restarting) clearUndo()
+        selStart = info.initialSelStart
+        selEnd = info.initialSelEnd
         showing = true
         view?.keyHeightDp = prefs.keyboardKeyDp.toFloat()
         field = FieldKind.of(info.inputType)
@@ -105,6 +119,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        selStart = newSelStart
+        selEnd = newSelEnd
         val before = shift.shifted
         shift.follow(capsMode())
         if (shift.shifted != before) render()
@@ -140,6 +156,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     override fun onKey(action: KeyAction) {
         val ic = currentInputConnection ?: return
+        // Typing on means the user has moved on from Claude's change: the Undo chip goes.
+        if (undo != null && action !is KeyAction.Shift && action !is KeyAction.Symbols && action !is KeyAction.MoreSymbols && action !is KeyAction.Emoji) clearUndo()
         when (action) {
             is KeyAction.Text -> {
                 val letters = page == KeyboardPage.LETTERS && prefs.keyboardLanguage == KeyboardLanguage.ENGLISH
@@ -173,6 +191,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     override fun onEmoji(emoji: String) {
         currentInputConnection?.commitText(emoji, 1) ?: return
+        clearUndo()
         prefs.recentEmoji = Emoji.addRecent(prefs.recentEmoji, emoji)
     }
 
@@ -264,12 +283,15 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     private fun refreshStrip(message: String? = null) {
         val v = view ?: return
-        v.wirlButton.setIcon(BubbleIcons.find(prefs.bubbleIcon).drawable)
         val blocked = blocker()
-        v.wirlButton.alpha = if (blocked != null && state == State.IDLE) 0.45f else 1f
+        v.setSayAvailable(!(blocked != null && state == State.IDLE))
         v.recording = state == State.RECORDING
         // While recording, the dictation language sits on the button's corner, as on Gboard.
-        v.showLanguageBadge(if (state == State.RECORDING) prefs.whisperModel.tag else null)
+        // The language shows on Say while dictating. Ask lights up on its own when it's the one listening.
+        v.showLanguageBadge(if (state == State.RECORDING && !asking) prefs.whisperModel.tag else null)
+        v.setAskAvailable(blocked == null)
+        v.showCancel(state != State.IDLE)
+        v.setUndoAvailable(undo != null && state == State.IDLE)
         // The clipboard chip shows only while idle, so the status has room while recording.
         if (state != State.IDLE) v.showClip(null) else refreshClip()
         // Only messages that need attention (a result like "Raw: cleanup failed", or why dictation can't start). Otherwise
@@ -297,10 +319,6 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     }
 
     /** Slid left while recording: nothing is typed, as with the bubble's Slide to cancel. */
-    override fun onWirlCancel() {
-        if (state == State.RECORDING) discard("cancelled by sliding the Wirl button")
-    }
-
     /** Quick switch, as on the bubble: the next or previous ticked model. While recording, it starts again in it. */
     override fun onWirlSwipe(step: Int) {
         if (state == State.PROCESSING) return
@@ -308,14 +326,62 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         val next = ModelCycle.step(prefs.activeModels, current, { WhisperApp.store(this).isReady(it.spec) }, step)
         if (next == current) return
         val wasRecording = state == State.RECORDING
+        // An instruction for Claude stays one when the language changes mid-way.
+        val wasAsking = asking
         if (wasRecording) discard("switched to ${next.label} by swiping the Wirl button")
         prefs.whisperModel = next
         refreshStrip()
-        view?.wirlButton?.flashTag(next.tag)
-        if (wasRecording) startDictation() else SpeechModels.preload(this, next, prefs.whisperThreads)
+        view?.flashTag(next.tag)
+        if (wasRecording) {
+            asking = wasAsking
+            startDictation()
+            if (state != State.RECORDING) asking = false
+        } else {
+            SpeechModels.preload(this, next, prefs.whisperThreads)
+        }
     }
 
     // --- Dictation ----------------------------------------------------------------------------------
+
+    /** ✦: speak an instruction for Claude. A second tap (on ✦ or the Wirl button) stops, as with dictation. */
+    override fun onAskTap() {
+        when (state) {
+            State.IDLE -> {
+                clearUndo()
+                asking = true
+                startDictation()
+                if (state != State.RECORDING) asking = false
+            }
+            State.RECORDING -> stopDictation()
+            State.PROCESSING -> Unit
+        }
+    }
+
+    override fun onCancelTap() {
+        if (state != State.IDLE) discard(if (state == State.RECORDING) "cancelled with ✕ while recording" else "cancelled with ✕ while Claude was working")
+    }
+
+    override fun onUndoTap() {
+        val change = undo ?: return
+        clearUndo()
+        val ic = currentInputConnection
+        val read = readField()
+        if (ic == null || read == null || !FieldEdit.canUndo(change, fieldKey(), read.text)) {
+            refreshStrip()
+            return
+        }
+        ic.beginBatchEdit()
+        ic.setSelection(change.start, change.start + change.replacement.length)
+        ic.commitText(change.original, 1)
+        ic.endBatchEdit()
+        refreshStrip()
+    }
+
+    private fun clearUndo() {
+        if (undo == null) return
+        undo = null
+        refreshStrip()
+    }
 
     override fun onWirlTap() {
         when (state) {
@@ -363,9 +429,10 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             now = { System.currentTimeMillis() },
         ).also { it.begin() }
         state = State.RECORDING
-        view?.wirlButton?.setState(BubbleView.State.RECORDING)
+        view?.askActive = asking
+        view?.setWirlState(BubbleView.State.RECORDING)
         QuickSwitch.startLabel(ModelCycle.canSwitch(prefs.activeModels, chosen) { WhisperApp.store(this).isReady(it.spec) }, chosen)
-            ?.let { view?.wirlButton?.flashTag(it) }
+            ?.let { view?.flashTag(it) }
         refreshStrip()
     }
 
@@ -376,7 +443,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         stopTappedAt = System.currentTimeMillis()
         DictationTones.play(DictationTones.END)
         state = State.PROCESSING
-        view?.wirlButton?.setState(BubbleView.State.BUSY)
+        view?.setWirlState(BubbleView.State.BUSY)
         refreshStrip()
         current.stop(stopTappedAt) { outcome -> handler.post { finishRecording(current, outcome) } }
     }
@@ -408,6 +475,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             }
             return
         }
+        if (asking) return runAsk(spoken, engine, modelTiming, soundLines)
         job = scope.launch {
             val result = DictationCleanup.run(this@WirlKeyboardService, spoken, emptyList(), used.language.cleanupMode, fromOnPhoneModel = true)
             // Discarded while Claude was answering (keyboard closed, moved to another field): type nothing.
@@ -454,6 +522,86 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         }
     }
 
+    /** The field's whole text and selection, in the field's own positions, or null when it can't be read. */
+    private data class FieldText(val text: String, val selStart: Int, val selEnd: Int)
+
+    private fun readField(): FieldText? {
+        val ic = currentInputConnection ?: return null
+        val extracted = runCatching { ic.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = 0 }, 0) }.getOrNull()
+        if (extracted?.text != null && extracted.startOffset == 0) {
+            return FieldText(extracted.text.toString(), extracted.selectionStart, extracted.selectionEnd)
+        }
+        // Some fields don't give their text this way: read around the cursor instead, from the last known selection.
+        if (selStart < 0 || selEnd < 0) return null
+        val before = ic.getTextBeforeCursor(EditPrompt.MAX_CHARS + 1, 0)?.toString() ?: return null
+        val selected = ic.getSelectedText(0)?.toString().orEmpty()
+        val after = ic.getTextAfterCursor(EditPrompt.MAX_CHARS + 1, 0)?.toString().orEmpty()
+        val start = minOf(selStart, selEnd)
+        // Only when the text before the cursor is the whole start of the field can positions be trusted.
+        if (before.length != start) return null
+        return FieldText(before + selected + after, start, start + selected.length)
+    }
+
+    private fun fieldKey(): String = currentInputEditorInfo?.let { "${it.packageName}/${it.fieldId}" }.orEmpty()
+
+    /**
+     * Ask Claude: [instruction] (what was spoken) goes to Claude with the selection, or the whole field, and the reply
+     * replaces it. The original is kept for Undo. If the user changed the text meanwhile, nothing is overwritten.
+     */
+    private fun runAsk(instruction: String, engine: String, modelTiming: WhisperTiming?, soundLines: List<String>) {
+        val read = readField()
+        val timing = { claude: ClaudeCallTiming? -> DictationTiming(thermal = thermalNow(), whisper = modelTiming, claude = claude, stopToInsertMs = sinceStop()) }
+        val askLines = mutableListOf("instruction: ${Visible.mark(instruction)}")
+        if (read == null) {
+            record("Ask Claude: couldn't read the text box", DiagnosticsText.attempt(timing(null), listOf(DiagnosticsText.section("ENGINE", engine.lines()), DiagnosticsText.section("ASK CLAUDE", askLines + "field: unreadable")), soundLines))
+            return finish(inserted = false, message = getString(R.string.keyboard_ask_failed, "can't read this text box"))
+        }
+        val span = FieldEdit.target(read.text, read.selStart, read.selEnd)
+        askLines += "scope: ${if (span.part) "selection (${span.text.length} characters)" else "whole field (${span.text.length} characters)"}"
+        if (span.text.length > EditPrompt.MAX_CHARS) {
+            record("Ask Claude: text too long", DiagnosticsText.attempt(timing(null), listOf(DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines))
+            return finish(inserted = false, message = getString(R.string.keyboard_ask_too_long))
+        }
+        val key = fieldKey()
+        job = scope.launch {
+            var claude: ClaudeCallTiming? = null
+            val reply = runCatching {
+                ClaudeClient.edit(this@WirlKeyboardService, instruction, span.text, span.part) { claude = it }
+            }
+            // Discarded while Claude was working (keyboard closed, moved to another field): change nothing.
+            ensureActive()
+            val failure = reply.exceptionOrNull()
+            if (failure != null) {
+                val reason = (failure as? CleanupException)?.message ?: "unexpected error"
+                record("Ask Claude failed: $reason", DiagnosticsText.attempt(timing(claude), listOf(DiagnosticsText.section("ENGINE", engine.lines()), DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines), failure)
+                return@launch finish(inserted = false, message = getString(R.string.keyboard_ask_failed, reason))
+            }
+            val replacement = FieldEdit.replacement(span, reply.getOrThrow())
+            askLines += "reply: ${replacement?.let { "${it.length} characters" } ?: "no change"}"
+            if (replacement == null) {
+                record("Ask Claude: no change", DiagnosticsText.attempt(timing(claude), listOf(DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines))
+                return@launch finish(inserted = false, message = getString(R.string.keyboard_ask_nothing))
+            }
+            val ic = currentInputConnection
+            val now = readField()
+            if (ic == null || now == null || now.text != read.text || fieldKey() != key) {
+                // The text changed while Claude worked: never overwrite what the user typed. The result goes on the clipboard.
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Claude", replacement))
+                askLines += "applied: no, the text changed meanwhile (put on the clipboard)"
+                record("Ask Claude: text changed meanwhile", DiagnosticsText.attempt(timing(claude), listOf(DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines))
+                return@launch finish(inserted = false, message = getString(R.string.keyboard_ask_field_changed))
+            }
+            ic.beginBatchEdit()
+            ic.setSelection(span.start, span.end)
+            ic.commitText(replacement, 1)
+            ic.endBatchEdit()
+            undo = FieldEdit.Undo(key, span.start, span.text, replacement)
+            askLines += "applied: yes"
+            record("Changed by Ask Claude", DiagnosticsText.attempt(timing(claude), listOf(DiagnosticsText.section("ENGINE", engine.lines()), DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines))
+            finish(inserted = true, message = null)
+        }
+    }
+
     /**
      * Types [text] at the cursor, with a space before it only where words would run together. Returns what was typed,
      * or null when the field was gone, in which case the text goes on the clipboard instead.
@@ -468,15 +616,19 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         val selected = ic.getSelectedText(0)?.toString().orEmpty()
         val after = ic.getTextAfterCursor(TEXT_AROUND, 0)?.toString().orEmpty()
         val piece = TextInsertion.pieceFor(before + selected + after, before.length, before.length + selected.length, text, allowLeadingSpace = before.isNotEmpty())
+        // Where the text goes in the field, so the undo button can take it back.
+        val start = readField()?.let { minOf(it.selStart, it.selEnd) }?.takeIf { it >= 0 }
         ic.commitText(piece, 1)
+        undo = start?.let { FieldEdit.Undo(fieldKey(), it, selected, piece) }
         return piece
     }
 
     /** Back to idle after a dictation: a green check for a moment when text went in, and a message if there is one. */
     private fun finish(inserted: Boolean, message: String?) {
         state = State.IDLE
+        asking = false
         job = null
-        view?.wirlButton?.setState(if (inserted) BubbleView.State.DONE else BubbleView.State.IDLE)
+        view?.setWirlState(if (inserted) BubbleView.State.DONE else BubbleView.State.IDLE)
         refreshStrip(message)
         handler.postDelayed(backToIdle, if (message != null) MESSAGE_MS else DONE_MS)
     }
@@ -497,7 +649,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             )
         }
         state = State.IDLE
-        view?.wirlButton?.setState(BubbleView.State.IDLE)
+        asking = false
+        view?.setWirlState(BubbleView.State.IDLE)
         refreshStrip()
     }
 
@@ -536,6 +689,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         private const val TEXT_AROUND = 200
         private const val DONE_MS = 1200L
         private const val MESSAGE_MS = 3500L
+
+
+
     }
 }
 

@@ -46,6 +46,28 @@ object ClaudeClient {
         onTiming: (ClaudeCallTiming) -> Unit = {},
     ): String = pipeline(context).clean(text, alternatives, mode, onTiming)
 
+    /**
+     * Ask Claude: carries out the spoken [instruction] on [text] (the field's text, or the selected [part] of it) and
+     * returns the text to put in its place. Throws [CleanupException] with a message for the user.
+     */
+    suspend fun edit(
+        context: Context,
+        instruction: String,
+        text: String,
+        part: Boolean,
+        onTiming: (ClaudeCallTiming) -> Unit = {},
+    ): String = withContext(Dispatchers.IO) {
+        val prefs = Prefs(context)
+        val key = try {
+            prefs.apiKey
+        } catch (e: Exception) {
+            throw CleanupException("Can't read your saved key. Paste it again in Wirl.")
+        }
+        if (key.isBlank()) throw CleanupException("Add your API key in Wirl")
+        val system = EditPrompt.build(prefs.styleNotes, DictionaryRepository.get(context).entries.value, text, instruction)
+        ClaudeApi().edit(key, system, EditPrompt.userTurn(instruction, text, part), onTiming)
+    }
+
     /** Opens the connection to Claude in the background, so the first dictation doesn't pay for the handshake. */
     fun warmUp() {
         Thread({ ClaudeApi().warmUp() }, "wirl-claude-warmup").start()

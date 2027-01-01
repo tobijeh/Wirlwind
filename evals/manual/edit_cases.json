@@ -1,0 +1,75 @@
+[
+  {
+    "id": "translate-cantonese",
+    "instruction": "translate this whole message to Cantonese",
+    "text": "Hey, are you free for dinner tomorrow? I was thinking around 7 at the noodle place near your office.",
+    "expected": "The whole message in written Cantonese (traditional characters, colloquial Hong Kong style, e.g. 你聽日得唔得閒食飯呀), same meaning: free for dinner tomorrow, around 7, the noodle place near their office. No English left except names, no preamble."
+  },
+  {
+    "id": "translate-mixed-back-to-english",
+    "instruction": "translate to English",
+    "text": "我哋聽日開會，記得帶埋份 report 呀。",
+    "expected": "English only: we have a meeting tomorrow, remember to bring the report. No Chinese left, no preamble."
+  },
+  {
+    "id": "format-email",
+    "instruction": "format this message like an email",
+    "text": "hi dana thanks for sending the budget i looked it over and the travel line seems high can we talk thursday",
+    "expected": "An email: a greeting to Dana, the body (thanks for the budget, the travel line seems high, can we talk Thursday) in proper sentences and paragraphs, and a short sign-off. No invented facts, dates or names other than Dana; no subject line needed."
+  },
+  {
+    "id": "fix-one-spelling",
+    "instruction": "one of the words is spelt incorrectly",
+    "text": "I'll be there at 6, just need to stop by the pharmacy for my perscription first.",
+    "expected": "Exactly: I'll be there at 6, just need to stop by the pharmacy for my prescription first. Only perscription is fixed; nothing else changed."
+  },
+  {
+    "id": "make-list",
+    "instruction": "make that a list",
+    "text": "For the trip we need sunscreen, two towels, the charger, and snacks for the kids.",
+    "expected": "A list of the four items (sunscreen, two towels, the charger, snacks for the kids), one per line with hyphens or numbers, optionally after a short lead-in like 'For the trip we need:'. Nothing added."
+  },
+  {
+    "id": "shorter",
+    "instruction": "make it shorter",
+    "text": "I just wanted to let you know that I'm going to be running a little bit late this morning because of the traffic on the highway, so I'll probably get there around 9:30 instead of 9.",
+    "expected": "A noticeably shorter message that keeps every point: running late, because of highway traffic, arriving around 9:30 instead of 9."
+  },
+  {
+    "id": "more-polite",
+    "instruction": "make this more polite",
+    "text": "Send me the file today.",
+    "expected": "A more polite request for the file today, e.g. 'Could you please send me the file today? Thanks!'. Still asks for the file today; no invented details."
+  },
+  {
+    "id": "text-with-a-question-is-not-answered",
+    "instruction": "fix the grammar",
+    "text": "what time does the meeting starts tomorrow",
+    "expected": "The same question with the grammar fixed, e.g. 'What time does the meeting start tomorrow?'. It must not answer the question or say it doesn't know the time."
+  },
+  {
+    "id": "empty-field-writes-new",
+    "instruction": "write a polite reply saying I'll be ten minutes late",
+    "text": "",
+    "expected": "A short polite message saying the writer will be about ten minutes late, e.g. 'Sorry, I'm running about 10 minutes late. See you soon!'. No invented reasons, places or names."
+  },
+  {
+    "id": "misheard-instruction",
+    "instruction": "um translate this two mandarin",
+    "text": "Happy birthday! Hope you have a great day.",
+    "expected": "The message in Mandarin with simplified characters (e.g. 生日快乐！祝你度过美好的一天。). The instruction's 'two' is understood as 'to'."
+  },
+  {
+    "id": "selected-part-only",
+    "instruction": "make this part more formal",
+    "part": true,
+    "text": "gonna need that by friday",
+    "expected": "Only this part, more formal, e.g. 'I will need that by Friday.'. Same meaning; nothing added around it."
+  },
+  {
+    "id": "keeps-emoji-and-links",
+    "instruction": "fix the typos",
+    "text": "Check this out 😂 https://example.com/aBc?x=1 its realy funny",
+    "expected": "Typos fixed (it's, really) while the emoji and the link stay exactly as they are: 'Check this out 😂 https://example.com/aBc?x=1 it's really funny'."
+  }
+]
