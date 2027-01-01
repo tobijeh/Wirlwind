@@ -122,4 +122,16 @@ class WirlKeyboardTest {
             assertTrue(category.emoji.none { it.isBlank() || it.contains(' ') })
         }
     }
+
+    @Test fun slidingTheWirlButtonLeftCancelsButUpAndDownDoNot() {
+        assertTrue(KeyboardSlide.cancels(-120f, 10f, 100f))
+        assertFalse("not far enough", KeyboardSlide.cancels(-80f, 0f, 100f))
+        assertFalse("right isn't cancel", KeyboardSlide.cancels(120f, 0f, 100f))
+        assertFalse("mostly up is a language switch", KeyboardSlide.cancels(-110f, -120f, 100f))
+    }
+
+    @Test fun keyHeightsGoShortNormalTall() {
+        assertEquals(48f, KeyboardHeight.NORMAL.keyDp)
+        assertTrue(KeyboardHeight.SHORT.keyDp < KeyboardHeight.NORMAL.keyDp && KeyboardHeight.NORMAL.keyDp < KeyboardHeight.TALL.keyDp)
+    }
 }

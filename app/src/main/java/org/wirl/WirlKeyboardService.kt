@@ -65,6 +65,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     override fun onCreateInputView(): View = WirlKeyboardView(this, this).also {
         view = it
+        it.keyHeightDp = prefs.keyboardHeight.keyDp
         render()
         refreshStrip()
     }
@@ -77,6 +78,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         // Moved to another field while dictating: nothing goes into the new one.
         if (!restarting && state != State.IDLE) discard("moved to another field")
         showing = true
+        view?.keyHeightDp = prefs.keyboardHeight.keyDp
         field = FieldKind.of(info.inputType)
         page = KeyboardPage.LETTERS
         emojiShown = false
@@ -183,8 +185,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         v.languageLabel.text = prefs.whisperModel.tag
         val blocked = blocker()
         v.wirlButton.alpha = if (blocked != null && state == State.IDLE) 0.45f else 1f
+        v.recording = state == State.RECORDING
         v.status.text = message ?: when (state) {
-            State.RECORDING -> getString(R.string.listening)
+            State.RECORDING -> getString(R.string.keyboard_listening_slide)
             State.PROCESSING -> getString(R.string.keyboard_cleaning_up)
             State.IDLE -> getString(blocked ?: R.string.keyboard_tap_to_dictate)
         }
@@ -204,6 +207,11 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     }
 
     override fun onLanguageLabelTap() = onWirlSwipe(1)
+
+    /** Slid left while recording: nothing is typed, as with the bubble's Slide to cancel. */
+    override fun onWirlCancel() {
+        if (state == State.RECORDING) discard("cancelled by sliding the Wirl button")
+    }
 
     /** Quick switch, as on the bubble: the next or previous ticked model. While recording, it starts again in it. */
     override fun onWirlSwipe(step: Int) {

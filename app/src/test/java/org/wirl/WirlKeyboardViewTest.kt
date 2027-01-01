@@ -26,6 +26,7 @@ class WirlKeyboardViewTest {
         override fun onEmoji(emoji: String) { this.emoji += emoji }
         override fun onWirlTap() = Unit
         override fun onWirlSwipe(step: Int) = Unit
+        override fun onWirlCancel() = Unit
         override fun onLanguageLabelTap() = Unit
         override fun onLanguageKeyLongPress() = Unit
     }

@@ -353,4 +353,19 @@
     <string name="setup_keyboard_turn_on">Turn on the Wirl keyboard</string>
     <string name="setup_keyboard_choose">Choose the Wirl keyboard</string>
     <string name="setup_keyboard_in_use">The Wirl keyboard is on and chosen</string>
+    <string name="keyboard_listening_slide">Listening…  ‹ slide to cancel</string>
+    <string name="keyboard_height_title">Key height</string>
+    <string name="keyboard_height_help">How tall the keys are. Saved as you tap.</string>
+    <string name="keyboard_height_short">Short</string>
+    <string name="keyboard_height_normal">Normal</string>
+    <string name="keyboard_height_tall">Tall</string>
+    <string name="row_keyboard">Keyboard</string>
+    <string name="page_keyboard">Keyboard</string>
+    <string name="keyboard_page_intro">Optional. The Wirl keyboard puts the Wirl button above a basic English and Hebrew keyboard with emoji. Use it instead of the bubble if your phone keeps switching accessibility off. If the bubble works for you, you don\'t need it.</string>
+    <string name="summary_keyboard_off">Optional · not in use</string>
+    <string name="summary_keyboard_on">On, not chosen yet</string>
+    <string name="summary_keyboard_in_use">In use</string>
+    <string name="keyboard_state_off">The Wirl keyboard is off.</string>
+    <string name="keyboard_state_on">The Wirl keyboard is on. Choose it to use it.</string>
+    <string name="keyboard_state_in_use">The Wirl keyboard is in use.</string>
 </resources>
