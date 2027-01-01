@@ -66,7 +66,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     private var selEnd = -1
 
     private val backToIdle = Runnable {
-        if (state == State.IDLE) view?.wirlButton?.setState(BubbleView.State.IDLE)
+        if (state == State.IDLE) view?.setWirlState(BubbleView.State.IDLE)
         refreshStrip()
     }
 
@@ -284,9 +284,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     private fun refreshStrip(message: String? = null) {
         val v = view ?: return
-        v.wirlButton.setIcon(BubbleIcons.find(prefs.bubbleIcon).drawable)
         val blocked = blocker()
-        v.wirlButton.alpha = if (blocked != null && state == State.IDLE) 0.45f else 1f
+        v.setSayAvailable(!(blocked != null && state == State.IDLE))
         v.recording = state == State.RECORDING
         // While recording, the dictation language sits on the button's corner, as on Gboard.
         // While Claude listens for an instruction (and works on it), the badge is ✦ rather than the language.
@@ -298,6 +297,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             },
         )
         v.setAskAvailable(blocked == null)
+        v.showCancel(state != State.IDLE)
         v.showUndo(undo != null && state == State.IDLE)
         // The clipboard chip shows only while idle, so the status has room while recording.
         if (state != State.IDLE || undo != null) v.showClip(null) else refreshClip()
@@ -342,7 +342,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         if (wasRecording) discard("switched to ${next.label} by swiping the Wirl button")
         prefs.whisperModel = next
         refreshStrip()
-        view?.wirlButton?.flashTag(next.tag)
+        view?.flashTag(next.tag)
         if (wasRecording) {
             asking = wasAsking
             startDictation()
@@ -366,6 +366,10 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             State.RECORDING -> stopDictation()
             State.PROCESSING -> Unit
         }
+    }
+
+    override fun onCancelTap() {
+        if (state != State.IDLE) discard(if (state == State.RECORDING) "cancelled with ✕ while recording" else "cancelled with ✕ while Claude was working")
     }
 
     override fun onUndoTap() {
@@ -437,9 +441,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             now = { System.currentTimeMillis() },
         ).also { it.begin() }
         state = State.RECORDING
-        view?.wirlButton?.setState(BubbleView.State.RECORDING)
+        view?.setWirlState(BubbleView.State.RECORDING)
         QuickSwitch.startLabel(ModelCycle.canSwitch(prefs.activeModels, chosen) { WhisperApp.store(this).isReady(it.spec) }, chosen)
-            ?.let { view?.wirlButton?.flashTag(it) }
+            ?.let { view?.flashTag(it) }
         refreshStrip()
     }
 
@@ -450,7 +454,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         stopTappedAt = System.currentTimeMillis()
         DictationTones.play(DictationTones.END)
         state = State.PROCESSING
-        view?.wirlButton?.setState(BubbleView.State.BUSY)
+        view?.setWirlState(BubbleView.State.BUSY)
         refreshStrip()
         current.stop(stopTappedAt) { outcome -> handler.post { finishRecording(current, outcome) } }
     }
@@ -634,7 +638,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         state = State.IDLE
         asking = false
         job = null
-        view?.wirlButton?.setState(if (inserted) BubbleView.State.DONE else BubbleView.State.IDLE)
+        view?.setWirlState(if (inserted) BubbleView.State.DONE else BubbleView.State.IDLE)
         refreshStrip(message)
         handler.postDelayed(backToIdle, if (message != null) MESSAGE_MS else DONE_MS)
     }
@@ -656,7 +660,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         }
         state = State.IDLE
         asking = false
-        view?.wirlButton?.setState(BubbleView.State.IDLE)
+        view?.setWirlState(BubbleView.State.IDLE)
         refreshStrip()
     }
 

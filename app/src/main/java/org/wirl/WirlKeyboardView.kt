@@ -48,14 +48,14 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         fun onAskTap()
         /** The Undo chip was tapped: put back the text Ask Claude replaced. */
         fun onUndoTap()
+        /** The ✕ was tapped: cancel the recording, or Claude's work, whether Say or Ask. Nothing is typed or changed. */
+        fun onCancelTap()
         /** A long press on 🌐: the system keyboard picker. */
         fun onLanguageKeyLongPress()
     }
 
     private fun dp(v: Float): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics).roundToInt()
     private fun color(id: Int) = ContextCompat.getColor(context, id)
-
-    val wirlButton = BubbleView(context)
 
     /** The dictation language on the Wirl button's corner while recording (EN, 粵…), like Gboard's microphone badge. */
     internal val languageBadge = TextView(context)
@@ -64,8 +64,27 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     /** In the strip's left corner: pastes what's on the clipboard. Dimmed when there's nothing to paste. */
     internal val clipboardButton = ImageView(context)
 
-    /** Left of the Wirl button: Ask Claude. Speak an instruction and Claude changes the text in the field. */
-    internal val askButton = ImageView(context)
+    /** While recording or while Claude works, ✕ takes the clipboard button's place: it cancels either pill. */
+    internal val cancelButton = ImageView(context)
+
+    /**
+     * The Say pill: dictation, the Wirl button. Its colour and icon follow the bubble's states: recording, working, done.
+     */
+    internal val sayPill = LinearLayout(context)
+
+    /** Say's icon: the white Wirl swirl, a spinner while working, a check when done. */
+    internal val sayGlyph = ImageView(context)
+    private val saySpinner = android.widget.ProgressBar(context)
+    private val sayCheck = ImageView(context)
+    private var sayPulse: android.animation.ValueAnimator? = null
+    internal val sayLabel = TextView(context)
+    private val sayBackground = android.graphics.drawable.GradientDrawable()
+    private var sayState = BubbleView.State.IDLE
+    private val restoreSayLabel = Runnable { sayLabel.text = sayText() }
+
+    /** The Ask pill, left of Say: speak an instruction and Claude changes the text in the field. Same size and shape. */
+    internal val askButton = LinearLayout(context)
+    internal val askIcon = ImageView(context)
 
     /** After Ask Claude changes the text: tap to put the original back. Shown for a short while. */
     internal val undoChip = LinearLayout(context)
@@ -140,6 +159,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         }
         stripIcon(clipboardButton, R.drawable.ic_keyboard_clipboard, R.string.keyboard_paste_clipboard) { listener.onClipboardTap() }
         strip.addView(clipboardButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
+        stripIcon(cancelButton, R.drawable.ic_keyboard_close, R.string.keyboard_cancel) { listener.onCancelTap() }
+        cancelButton.visibility = GONE
+        strip.addView(cancelButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
         setClipboardAvailable(false)
         undoChip.apply {
             orientation = HORIZONTAL
@@ -208,20 +230,43 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             }
             visibility = GONE
         }
-        // The badge sits on the button's top-right corner and slides with it.
+        val pillW = dp(PILL_W_DP)
+        // Say: the bubble's face as a small icon, then the word. The whole pill is the button: tap, swipe, slide.
+        sayPill.apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER
+            sayBackground.cornerRadius = size / 2f
+            background = sayBackground
+            contentDescription = context.getString(R.string.keyboard_wirl_button)
+            isClickable = true
+            setOnTouchListener(WirlButtonTouch())
+        }
+        val icon = FrameLayout(context).apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
+        sayGlyph.setImageResource(R.drawable.ic_wirl_glyph)
+        sayGlyph.scaleType = ImageView.ScaleType.FIT_CENTER
+        icon.addView(sayGlyph, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        saySpinner.isIndeterminate = true
+        saySpinner.indeterminateTintList = ColorStateList.valueOf(android.graphics.Color.WHITE)
+        saySpinner.visibility = GONE
+        icon.addView(saySpinner, FrameLayout.LayoutParams(dp(16f), dp(16f), Gravity.CENTER))
+        sayCheck.setImageResource(R.drawable.ic_check)
+        sayCheck.visibility = GONE
+        icon.addView(sayCheck, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        sayPill.addView(icon, LayoutParams(dp(FACE_DP), dp(FACE_DP)).apply { marginEnd = dp(6f) })
+        pillLabel(sayLabel)
+        sayPill.addView(sayLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        // The badge sits on the pill's top-right corner and slides with it.
         wirlBox.clipChildren = false
-        // Everything in the strip shares one centre line: the button fills its box, and the badge hangs off its top-right
-        // corner without moving it.
-        wirlBox.addView(wirlButton, FrameLayout.LayoutParams(size, size, Gravity.CENTER_VERTICAL or Gravity.START))
+        wirlBox.addView(sayPill, FrameLayout.LayoutParams(pillW, size, Gravity.CENTER_VERTICAL or Gravity.START))
         wirlBox.addView(languageBadge, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(13f), Gravity.TOP or Gravity.END))
-        languageBadge.translationY = -dp(5f).toFloat()
-        // The pill, drawn as the bubble's: light purple with "‹  Cancel", red once sliding far enough. The button is its knob,
-        // at the right end, and sits on top of it.
+        languageBadge.translationY = 0f
+        // The track, drawn as the bubble's: light purple with "‹  Cancel", red once sliding far enough. The Say pill is
+        // its knob, at the right end, on top of it.
         slideTrack.apply {
             text = "‹  " + context.getString(R.string.slide_cancel)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            setPadding(dp(12f), 0, size / 2 + dp(6f), 0)
+            setPadding(dp(12f), 0, pillW / 2 + dp(6f), 0)
             maxLines = 1
             slideTrackBackground.cornerRadius = size / 2f
             background = slideTrackBackground
@@ -232,22 +277,36 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         val slideArea = FrameLayout(context).apply { clipChildren = false }
         slideArea.addView(
             slideTrack,
-            FrameLayout.LayoutParams(dp(KeyboardSlide.TRAVEL_DP) + size, size, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = dp(8f) },
+            FrameLayout.LayoutParams(dp(KeyboardSlide.TRAVEL_DP) + pillW, size, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = dp(BADGE_ROOM_DP) },
         )
-        // Ask Claude sits just left of the Wirl button, in Wirl's light purple. The pill covers its place while recording.
-        stripIcon(askButton, R.drawable.ic_keyboard_ask, R.string.keyboard_ask_claude) { listener.onAskTap() }
-        askButton.imageTintList = ColorStateList.valueOf(color(R.color.settings_accent))
-        askButton.alpha = 1f
+        // Ask: the same pill in the keys' grey, with the sparkle in Wirl's light purple. The track covers it while recording.
+        askButton.apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER
+            background = android.graphics.drawable.RippleDrawable(
+                ColorStateList.valueOf(color(R.color.keyboard_key_pressed)),
+                android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = size / 2f
+                    setColor(color(R.color.keyboard_key_function))
+                },
+                null,
+            )
+            contentDescription = context.getString(R.string.keyboard_ask_claude)
+            setOnClickListener { tap(this); listener.onAskTap() }
+        }
+        askIcon.setImageResource(R.drawable.ic_keyboard_ask)
+        askIcon.imageTintList = ColorStateList.valueOf(color(R.color.settings_accent))
+        askIcon.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        askButton.addView(askIcon, LayoutParams(dp(FACE_DP), dp(FACE_DP)).apply { marginEnd = dp(6f) })
+        askButton.addView(pillLabel(TextView(context)).apply { text = context.getString(R.string.keyboard_ask) }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         slideArea.addView(
             askButton,
-            FrameLayout.LayoutParams(size, size, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = size + dp(8f) + dp(4f) },
+            FrameLayout.LayoutParams(pillW, size, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = dp(BADGE_ROOM_DP) + pillW + dp(PILL_GAP_DP) },
         )
-        slideArea.addView(wirlBox, FrameLayout.LayoutParams(size + dp(8f), size, Gravity.CENTER_VERTICAL or Gravity.END))
+        slideArea.addView(wirlBox, FrameLayout.LayoutParams(pillW + dp(BADGE_ROOM_DP), size, Gravity.CENTER_VERTICAL or Gravity.END))
         strip.clipChildren = false
-        strip.addView(slideArea, LayoutParams(dp(KeyboardSlide.TRAVEL_DP) + size + dp(8f), size))
-        wirlButton.setDiameter(size)
-        wirlButton.contentDescription = context.getString(R.string.keyboard_wirl_button)
-        wirlButton.setOnTouchListener(WirlButtonTouch())
+        strip.addView(slideArea, LayoutParams(dp(KeyboardSlide.TRAVEL_DP) + pillW + dp(BADGE_ROOM_DP), size))
+        setWirlState(BubbleView.State.IDLE)
         return strip
     }
 
@@ -285,6 +344,70 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         )
         contentDescription = context.getString(description)
         setOnClickListener { tap(this); onTap() }
+    }
+
+    /** The white bold word in a pill, in the app's font. */
+    private fun pillLabel(view: TextView) = view.apply {
+        setTextColor(android.graphics.Color.WHITE)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        maxLines = 1
+        includeFontPadding = false
+    }
+
+    private fun sayText(): String = context.getString(if (sayState == BubbleView.State.RECORDING) R.string.keyboard_stop else R.string.keyboard_say)
+
+    /**
+     * The Say pill's state, as the bubble's: purple when idle, light while recording (the word becomes "Stop"), the
+     * spinner while working, green with a check when done.
+     */
+    fun setWirlState(state: BubbleView.State) {
+        sayState = state
+        sayGlyph.visibility = if (state == BubbleView.State.IDLE || state == BubbleView.State.RECORDING) VISIBLE else INVISIBLE
+        saySpinner.visibility = if (state == BubbleView.State.BUSY) VISIBLE else GONE
+        sayCheck.visibility = if (state == BubbleView.State.DONE) VISIBLE else GONE
+        // While recording the swirl breathes, as the bubble's ring pulses.
+        sayPulse?.cancel()
+        sayPulse = null
+        sayGlyph.alpha = 1f
+        if (state == BubbleView.State.RECORDING) {
+            sayPulse = android.animation.ValueAnimator.ofFloat(1f, 0.45f).apply {
+                duration = 700
+                repeatMode = android.animation.ValueAnimator.REVERSE
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                addUpdateListener { sayGlyph.alpha = it.animatedValue as Float }
+                start()
+            }
+        }
+        sayBackground.setColor(
+            color(
+                when (state) {
+                    BubbleView.State.RECORDING -> R.color.brand
+                    BubbleView.State.DONE -> R.color.bubble_green
+                    else -> R.color.bubble_fill
+                },
+            ),
+        )
+        removeCallbacks(restoreSayLabel)
+        sayLabel.text = sayText()
+    }
+
+    /** Shows the dictation language (EN, 粵…) in place of the word for about a second, after a switch. */
+    fun flashTag(tag: String) {
+        removeCallbacks(restoreSayLabel)
+        sayLabel.text = tag
+        postDelayed(restoreSayLabel, BubbleView.TAG_SHOW_MS + 250)
+    }
+
+    /** Shows ✕ in the clipboard button's place (while recording or working), or puts the clipboard button back. */
+    fun showCancel(shown: Boolean) {
+        cancelButton.visibility = if (shown) VISIBLE else GONE
+        clipboardButton.visibility = if (shown) GONE else VISIBLE
+    }
+
+    /** Dims the Say pill when dictation can't start here. */
+    fun setSayAvailable(available: Boolean) {
+        sayPill.alpha = if (available) 1f else 0.45f
     }
 
     private var askAvailable = true
@@ -663,6 +786,14 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
         /** About the size of Gboard's microphone button. */
         const val BUTTON_DP = 34f
+
+        /** Ask and Say are the same pill: this wide, [BUTTON_DP] tall, [PILL_GAP_DP] apart. */
+        const val PILL_W_DP = 66f
+        const val PILL_GAP_DP = 8f
+        const val FACE_DP = 20f
+
+        /** Room right of the Say pill for the language badge that hangs off its corner. */
+        const val BADGE_ROOM_DP = 6f
 
         /** Five rows of keys with their margins: the emoji page takes the same height, so nothing jumps. */
         fun keysAreaDp(keyDp: Float) = 5 * (keyDp + 6f)

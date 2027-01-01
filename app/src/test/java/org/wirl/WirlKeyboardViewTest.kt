@@ -36,6 +36,8 @@ class WirlKeyboardViewTest {
         override fun onAskTap() { askTapped = true }
         var undoTapped = false
         override fun onUndoTap() { undoTapped = true }
+        var cancelTapped = false
+        override fun onCancelTap() { cancelTapped = true }
         override fun onLanguageKeyLongPress() = Unit
     }
 
@@ -148,7 +150,7 @@ class WirlKeyboardViewTest {
         view.layout(0, 0, view.measuredWidth, view.measuredHeight)
         assertEquals(View.VISIBLE, view.askButton.visibility)
         assertEquals(context.getString(R.string.keyboard_ask_claude), view.askButton.contentDescription)
-        assertEquals(R.drawable.ic_keyboard_ask, org.robolectric.Shadows.shadowOf(view.askButton.drawable).createdFromResId)
+        assertEquals(R.drawable.ic_keyboard_ask, org.robolectric.Shadows.shadowOf(view.askIcon.drawable).createdFromResId)
         assertTrue("left of the Wirl button", view.askButton.right <= view.wirlBox.left)
         view.askButton.performClick()
         assertTrue(recorder.askTapped)
@@ -156,6 +158,32 @@ class WirlKeyboardViewTest {
         assertEquals(0.35f, view.askButton.alpha, 0.01f)
         view.setAskAvailable(true)
         assertEquals(1f, view.askButton.alpha, 0.01f)
+    }
+
+    @Test fun askAndSayAreMatchingPills() {
+        val view = WirlKeyboardView(context, Recorder())
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        assertEquals(view.sayPill.width, view.askButton.width)
+        assertEquals(view.sayPill.height, view.askButton.height)
+        assertEquals("Say", view.sayLabel.text.toString())
+        view.setWirlState(BubbleView.State.RECORDING)
+        assertEquals("Stop", view.sayLabel.text.toString())
+        view.setWirlState(BubbleView.State.IDLE)
+        assertEquals("Say", view.sayLabel.text.toString())
+    }
+
+    @Test fun theCrossReplacesTheClipboardButtonAndCancels() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        assertEquals(View.GONE, view.cancelButton.visibility)
+        view.showCancel(true)
+        assertEquals(View.VISIBLE, view.cancelButton.visibility)
+        assertEquals(View.GONE, view.clipboardButton.visibility)
+        view.cancelButton.performClick()
+        assertTrue(recorder.cancelTapped)
+        view.showCancel(false)
+        assertEquals(View.VISIBLE, view.clipboardButton.visibility)
     }
 
     @Test fun theUndoChipShowsAfterAChangeAndPutsItBack() {
