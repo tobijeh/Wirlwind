@@ -274,6 +274,7 @@ class WirlKeyboardViewTest {
         view.showClipboard(ClipHistory.Page(listOf(copy), listOf(pin)), screenshotsAllowed = false)
         assertEquals(View.GONE, view.keys.visibility)
         assertEquals(View.VISIBLE, view.clipPage.visibility)
+        assertEquals("only the cards, no bottom bar: the clipboard button closes the page", 1, view.clipPage.childCount)
         layOut(view)
         val card = cardFor(view, "hello there")
         card.performClick()
