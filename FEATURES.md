@@ -45,12 +45,12 @@ The Desktop column is taken from `FEATURES.md` in Wirl-Desktop. Update both file
 | | Only plausibly matching dictionary entries sent | ✅ | ✅ |
 | | Keep-alive connection, warmed when recording starts | ✅ | 🟢 |
 | | Raw-text fallback with the reason | ✅ | ✅ |
-| | If Claude answers a dictation instead of cleaning it up (it sounded like a request), the spoken words are inserted; clean-up leaves the text as it was | ✅ | ✅ |
+| | If Claude answers a dictation instead of cleaning it up (it sounded like a request), the spoken words are inserted; clean-up of existing text (Desktop) leaves the text as it was | ✅ | ✅ |
 | | Claude is told the text is a dictation to clean up, not a message to it (questions and requests in it are typed, not answered) | ✅ | ✅ |
 | | Own API key in the OS secure store | 🟢 EncryptedSharedPreferences | 🟢 Windows Credential Manager |
 | | Cleanup quality set | ✅ 28 cases, runs in CI with a key | ✅ 26 cases, manual |
-| **Clean up existing text** | Hold the bubble to clean the field; hold again to undo | 🟢 | ➖ |
-| | "Clean up" in the text-selection menu | 🟢 | ➖ |
+| **Clean up existing text** | Hold the bubble to clean the field; hold again to undo | ⬜ removed (Ask on the Wirl keyboard does this) | ➖ |
+| | "Clean up" in the text-selection menu | ⬜ removed (Ask on the Wirl keyboard does this) | ➖ |
 | | Clean up selection (copy → clean → paste back, undo) | ➖ | 🟢 |
 | **Controls** | Floating bubble (tap to dictate, drag, size, opacity) | 🟢 | ➖ |
 | | Quick Settings tile (On / Off / Needs setup) | ✅ logic / 🟢 tile | ➖ |

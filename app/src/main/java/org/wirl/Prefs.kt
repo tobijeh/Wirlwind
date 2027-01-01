@@ -168,15 +168,10 @@ class Prefs(context: Context) {
         get() = DiagnosticsStore.decode(plain.getString(KEY_DIAGNOSTICS, "[]").orEmpty())
         set(value) = plain.edit().putString(KEY_DIAGNOSTICS, DiagnosticsStore.encode(value)).apply()
 
-    /** Briefly turn the bubble green with a check when a cleanup finishes. */
+    /** Briefly turn the bubble green with a check when a dictation has been typed. */
     var showDoneCheck: Boolean
         get() = plain.getBoolean(KEY_SHOW_DONE_CHECK, true)
         set(value) = plain.edit().putBoolean(KEY_SHOW_DONE_CHECK, value).apply()
-
-    /** Show the "Cleaned up · Hold bubble to undo." message when a cleanup finishes. */
-    var showDoneMessage: Boolean
-        get() = plain.getBoolean(KEY_SHOW_DONE_MESSAGE, false)
-        set(value) = plain.edit().putBoolean(KEY_SHOW_DONE_MESSAGE, value).apply()
 
     /** Optional notes about how the user writes, appended to the built-in cleanup prompt. Empty by default. */
     var styleNotes: String
@@ -333,14 +328,13 @@ class Prefs(context: Context) {
         /** Settings reset by "Reset to defaults". The API key and the dictionary are kept. */
         val RESETTABLE_KEYS = listOf(
             KEY_BUBBLE_ENABLED, KEY_BUBBLE_X, KEY_BUBBLE_Y, KEY_BUBBLE_SIZE, KEY_BUBBLE_OPACITY, KEY_BUBBLE_ICON,
-            KEY_SHOW_DONE_CHECK, KEY_SHOW_DONE_MESSAGE, KEY_STYLE_NOTES, KEY_DICTATION_CLEANUP,
+            KEY_SHOW_DONE_CHECK, KEY_STYLE_NOTES, KEY_DICTATION_CLEANUP,
             KEY_DICTATION_LANGUAGE, KEY_PROMPT, KEY_DICTATION_ENGINE, KEY_WHISPER_MODEL, KEY_ACTIVE_MODELS, KEY_KEYBOARD_LANGUAGE, KEY_KEYBOARD_HEIGHT, KEY_KEYBOARD_AUTOCORRECT, KEY_KEYBOARD_LANGUAGES, KEY_ALLOW_MOBILE_DATA,
             KEY_DEVELOPER_OPTIONS, KEY_WHISPER_THREADS,
         )
         const val KEY_PACK_PREFIX = "onDevicePack_"
         const val KEY_DICTATION_LANGUAGE = "dictation_language"
         const val KEY_SHOW_DONE_CHECK = "show_done_check"
-        const val KEY_SHOW_DONE_MESSAGE = "show_done_message"
 
         const val MIN_BUBBLE_SIZE_DP = 40
         const val MAX_BUBBLE_SIZE_DP = 80

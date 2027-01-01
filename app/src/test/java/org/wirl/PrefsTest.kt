@@ -22,7 +22,6 @@ class PrefsTest {
         assertEquals(100, prefs.bubbleOpacity)
         assertTrue(prefs.bubbleEnabled)
         assertTrue(prefs.showDoneCheck)
-        assertFalse(prefs.showDoneMessage)
         assertEquals("", prefs.styleNotes)
         assertTrue(prefs.dictionary.isEmpty())
     }
@@ -131,10 +130,8 @@ class PrefsTest {
     @Test fun doneTogglesPersist() {
         Prefs(context).apply {
             showDoneCheck = false
-            showDoneMessage = true
         }
         assertFalse(Prefs(context).showDoneCheck)
-        assertTrue(Prefs(context).showDoneMessage)
     }
 
     @Test fun settingsVersionSixForgetsTheOldEngineChoice() {

@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Wirl</string>
-    <string name="process_text_label">Clean up</string>
-    <string name="accessibility_description">Shows a floating bubble while you type. Tap it to clean up the text in the focused field with Claude. Long-press to undo. Wirl only reads the focused text field, and only when you tap the bubble.</string>
+    <string name="accessibility_description">Shows a floating bubble while you type. Tap it to dictate into the focused field, and tap again to type what you said. Wirl only reads the focused text field, and only when you use the bubble.</string>
 
     <string name="api_key_label">Anthropic API key</string>
     <string name="api_key_hint">sk-ant-…</string>
@@ -14,7 +13,6 @@
     <string name="open_settings">Open settings</string>
     <string name="bubble_toggle">Show floating bubble</string>
     <string name="done_check_toggle">Show green check when done</string>
-    <string name="done_message_toggle">Show \"Cleaned up\" message</string>
     <string name="bubble_toggle_summary">Appears while a text field is focused</string>
     <string name="bubble_size">Bubble size</string>
     <string name="bubble_size_value">Bubble size · %1$d dp</string>
@@ -25,16 +23,11 @@
     <string name="save">Save</string>
     <string name="saved">Saved</string>
 
-    <string name="cleaning">Cleaning up…</string>
-    <string name="cleaned_banner">Cleaned up · Hold bubble to undo.</string>
     <string name="restored">Original restored</string>
     <string name="nothing_to_undo">Nothing to undo</string>
-    <string name="no_text">Nothing to clean up</string>
     <string name="no_field">No text field focused</string>
-    <string name="text_changed">Text changed while cleaning, left as is</string>
-    <string name="replace_failed">Couldn\'t replace text in this field</string>
     <string name="copied">Cleaned text copied</string>
-    <string name="bubble_desc">Clean up text</string>
+    <string name="bubble_desc">Dictate</string>
     <string name="dictionary_title">Dictionary</string>
     <string name="dictionary_button">Dictionary · %1$d terms</string>
     <string name="dictionary_search">Search terms</string>
@@ -76,7 +69,6 @@
     <string name="dictation_notification_title">Wirl is listening</string>
     <string name="dictation_notification_text">Tap the bubble to stop</string>
     <string name="listening">Listening…</string>
-    <string name="undone">Undone</string>
     <string name="copied_paste">Copied, paste it in</string>
     <string name="cleanup_failed_raw">Cleanup failed, inserted what you said</string>
     <string name="raw_cleanup_failed">Raw: cleanup failed — %1$s</string>
@@ -132,8 +124,6 @@
     <string name="whisper_download_failed">Download failed: %1$s</string>
     <string name="whisper_failed">%1$s couldn\'t transcribe the dictation: %2$s</string>
     <string name="transcribing">Transcribing…</string>
-    <string name="no_speech_heard">No speech heard</string>
-    <string name="answered_not_cleaned">Couldn\'t clean this up</string>
     <string name="slide_cancel">Cancel</string>
     <string name="slide_cancel_desc">Slide the bubble to cancel the recording</string>
     <string name="tile_label">Wirl</string>
@@ -157,7 +147,6 @@
     <string name="test_dictation_help">Troubleshooting: starts each of Google\'s speech recognizers (the backup engine) for a moment, to see whether it can open the microphone. It doesn\'t test the speech models on this phone or the AI cleanup.</string>
     <string name="test_running">Checking each Google recognizer…</string>
     <string name="test_needs_mic">Allow the microphone first, then run the test again.</string>
-    <string name="nothing_to_clean">Nothing to clean</string>
     <string name="style_notes_label">Personal style notes (optional)</string>
     <string name="style_notes_helper">Optional. Saved automatically.</string>
     <string name="reset_defaults">Reset to defaults</string>
