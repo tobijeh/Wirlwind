@@ -55,6 +55,9 @@ class WordList(words: List<String>) {
 
         @Volatile private var english: WordList? = null
 
+        /** The English list if it has been read already, without waiting for it. */
+        fun loaded(): WordList? = english
+
         /** The bundled English list, read once (about 40,000 words). */
         fun english(context: Context): WordList =
             english ?: synchronized(this) {
@@ -75,6 +78,12 @@ data class LearnedWords(
     fun isKnown(word: String) = (counts[word.lowercase()] ?: 0) >= KNOWN_AFTER
 
     fun rejects(typed: String, correction: String) = correction.lowercase() in rejected[typed.lowercase()].orEmpty()
+
+    /** The user chose to keep [word] as typed (tapped it in the strip): it's known at once. */
+    fun added(word: String): LearnedWords {
+        val w = word.lowercase()
+        return copy(counts = counts + (w to maxOf(KNOWN_AFTER, counts[w] ?: 0)))
+    }
 
     /** The user typed [word] and kept it. */
     fun kept(word: String): LearnedWords {
@@ -283,4 +292,35 @@ class Speller(
             "motherfucker", "bullshit", "damn", "goddamn", "piss", "pissed", "tits", "boobs", "dildo", "jizz", "cum",
         )
     }
+}
+
+/** The word right before the cursor, for autocorrect and suggestions. */
+object TypedWord {
+    /**
+     * The letters (and apostrophes) just before the cursor, or null when there's no word there or it's part of
+     * something that isn't prose: an address, a handle, a number or a path ("@teh", "site.com/teh", "4teh").
+     */
+    fun before(text: CharSequence?): String? {
+        if (text.isNullOrEmpty()) return null
+        var start = text.length
+        while (start > 0 && (text[start - 1].isLetter() || text[start - 1] == '\'')) start--
+        if (start == text.length) return null
+        if (start > 0 && text[start - 1] in NOT_PROSE) return null
+        return text.substring(start)
+    }
+
+    /** Whether the cursor is in the middle of a word (letters right after it): then nothing is corrected. */
+    fun midWord(after: CharSequence?): Boolean = !after.isNullOrEmpty() && (after[0].isLetterOrDigit() || after[0] == '\'')
+
+    /** Keys that end a word and may follow a corrected one. */
+    const val ENDINGS = ".,!?;:)"
+
+    private val NOT_PROSE = "0123456789@#/\\_.-:=+&%$~*<>[]{}|^`"
+        .toSet()
+}
+
+/** A correction just made, so the next delete can take it back. */
+data class LastCorrection(val typed: String, val corrected: String, val ending: String) {
+    /** It can be taken back only while the text before the cursor still ends with what was put in. */
+    fun stillThere(before: CharSequence?): Boolean = before?.endsWith(corrected + ending) == true
 }

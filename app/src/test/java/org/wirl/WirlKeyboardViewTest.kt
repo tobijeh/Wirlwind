@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,6 +41,8 @@ class WirlKeyboardViewTest {
         var cancelTapped = false
         override fun onCancelTap() { cancelTapped = true }
         override fun onLanguageKeyLongPress() = Unit
+        val suggestions = mutableListOf<Pair<String, Boolean>>()
+        override fun onSuggestionTap(word: String, asTyped: Boolean) { suggestions += word to asTyped }
     }
 
     private fun keyLabeled(view: WirlKeyboardView, label: String): View {
@@ -52,6 +55,32 @@ class WirlKeyboardViewTest {
             }
         }
         error("no key $label")
+    }
+
+    @Test fun suggestionsReplaceTheStripsLeftSideWhileTyping() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        val words = { (0 until view.suggestionBar.childCount).map { view.suggestionBar.getChildAt(it) }.filterIsInstance<TextView>() }
+
+        // A typo: the word as typed on the left (in quotes, to keep it), the correction bold in the middle.
+        view.showSuggestions(Speller.Suggestions("teh", "the", listOf("the", "ten", "tea")))
+        assertEquals(View.VISIBLE, view.suggestionBar.visibility)
+        assertEquals(View.GONE, view.clipboardButton.parent.let { it as View }.visibility)
+        assertEquals(listOf("\u201Cteh\u201D", "the", "ten"), words().map { it.text.toString() })
+        assertEquals(android.graphics.Typeface.BOLD, words()[1].typeface?.style)
+        assertFalse(words()[0].typeface?.isBold ?: false)
+        words()[0].performClick()
+        words()[1].performClick()
+        assertEquals(listOf("teh" to true, "the" to false), recorder.suggestions)
+
+        // No typo: the best word in the middle, as on Gboard.
+        view.showSuggestions(Speller.Suggestions("thank", null, listOf("thank", "thanks", "thankful")))
+        assertEquals(listOf("thanks", "thank", "thankful"), words().map { it.text.toString() })
+
+        // Between words the strip is back.
+        view.showSuggestions(null)
+        assertEquals(View.GONE, view.suggestionBar.visibility)
+        assertEquals(View.VISIBLE, view.clipboardButton.parent.let { it as View }.visibility)
     }
 
     @Test fun keysAreDrawnAndReportWhatTheyDo() {

@@ -355,6 +355,12 @@ class MainActivity : AppCompatActivity() {
             prefs.keyboardKeyDp = value.toInt()
             showKeyHeightPreview(value.toInt())
         }
+        binding.keyboardAutocorrect.isChecked = prefs.keyboardAutocorrect
+        binding.keyboardAutocorrect.setOnCheckedChangeListener { _, on -> prefs.keyboardAutocorrect = on }
+        binding.keyboardForgetWords.setOnClickListener {
+            LearnedWordStore(this).clear()
+            android.widget.Toast.makeText(this, R.string.keyboard_words_forgotten, android.widget.Toast.LENGTH_SHORT).show()
+        }
         binding.keyboardScreenshotsAllow.setOnClickListener { photosPermission.launch(ClipScreenshots.PERMISSION) }
         binding.keyboardClipboardClear.setOnClickListener {
             ClipStore(this).clear()
@@ -391,6 +397,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Whether the Wirl keyboard is off, on, or in use, and what its button does next. */
     private fun refreshKeyboardPage() {
+        binding.keyboardAutocorrect.isChecked = prefs.keyboardAutocorrect
         val enabled = WirlKeyboardStatus.isEnabled(this)
         val chosen = enabled && WirlKeyboardStatus.isDefault(this)
         binding.keyboardState.setText(

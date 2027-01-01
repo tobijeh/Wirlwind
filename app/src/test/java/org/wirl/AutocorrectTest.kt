@@ -103,6 +103,32 @@ class AutocorrectTest {
         assertTrue("took $perWordMs ms a word", perWordMs < 15)
     }
 
+    @Test fun findsTheWordBeforeTheCursor() {
+        assertEquals("teh", TypedWord.before("I went to teh"))
+        assertEquals("don't", TypedWord.before("I don't"))
+        assertNull(TypedWord.before("hello "))
+        assertNull(TypedWord.before(""))
+        assertNull("an address", TypedWord.before("me@teh"))
+        assertNull("a link", TypedWord.before("site.com/teh"))
+        assertNull("a number", TypedWord.before("4teh"))
+        assertTrue(TypedWord.midWord("llo"))
+        assertFalse(TypedWord.midWord(" there"))
+        assertFalse(TypedWord.midWord(null))
+    }
+
+    @Test fun aCorrectionCanBeTakenBackOnlyWhileItIsStillThere() {
+        val fix = LastCorrection("teh", "the", " ")
+        assertTrue(fix.stillThere("I saw the "))
+        assertFalse(fix.stillThere("I saw the c"))
+        assertFalse(fix.stillThere(null))
+    }
+
+    @Test fun aWordKeptFromTheStripIsKnownAtOnce() {
+        val learned = LearnedWords().added("Wirlwind")
+        assertTrue(learned.isKnown("wirlwind"))
+        assertNull(Speller(words, learned).correctionFor("wirlwind"))
+    }
+
     @Test fun neighbouringKeys() {
         assertTrue(Speller.adjacent('h', 'n'))
         assertTrue(Speller.adjacent('e', 'r'))
