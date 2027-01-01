@@ -202,8 +202,8 @@
     <string name="status_subtitle">The bubble appears when you tap a text box</string>
     <string name="status_subtitle_keyboard">You dictate with Say on the Wirl keyboard</string>
     <string name="status_subtitle_off">Nothing shows in other apps until you turn it on</string>
-    <string name="home_group_ways">Ways to dictate</string>
-    <string name="home_group_shared">Used by both</string>
+    <string name="home_group_ways">Two inputs</string>
+    <string name="home_group_shared">Settings</string>
     <string name="home_group_app">App</string>
     <string name="scope_both">Used by the bubble and the keyboard</string>
     <string name="scope_bubble">Bubble only</string>
