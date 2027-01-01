@@ -40,7 +40,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         fun onWirlCancel()
         /** The clipboard chip was tapped: paste what was copied. */
         fun onClipTap()
-        /** The gear in the strip's left corner was tapped: open Wirl. */
+        /** The ?123 / ABC key was long-pressed: open Wirl's settings. */
         fun onSettingsTap()
         /** The clipboard button was tapped: paste what's on the clipboard, however long ago it was copied. */
         fun onClipboardTap()
@@ -57,10 +57,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     internal val languageBadge = TextView(context)
     private val wirlBox = FrameLayout(context)
 
-    /** The gear in the strip's left corner: opens Wirl's settings. */
-    internal val settingsButton = ImageView(context)
-
-    /** Beside the gear: pastes what's on the clipboard. Dimmed when there's nothing to paste. */
+    /** In the strip's left corner: pastes what's on the clipboard. Dimmed when there's nothing to paste. */
     internal val clipboardButton = ImageView(context)
 
     /** The letter shown above a key while it's held, as on Gboard, since the finger covers the key. */
@@ -131,8 +128,6 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(8f), 0, dp(8f), 0)
         }
-        stripIcon(settingsButton, R.drawable.ic_keyboard_settings, R.string.keyboard_open_settings) { listener.onSettingsTap() }
-        strip.addView(settingsButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(2f) })
         stripIcon(clipboardButton, R.drawable.ic_keyboard_clipboard, R.string.keyboard_paste_clipboard) { listener.onClipboardTap() }
         strip.addView(clipboardButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
         setClipboardAvailable(false)
@@ -320,6 +315,18 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 KeyAction.Language -> {
                     setOnClickListener { tap(it); listener.onKey(key.action) }
                     setOnLongClickListener { listener.onLanguageKeyLongPress(); true }
+                }
+                // A long press on ?123 / ABC opens Wirl's settings.
+                KeyAction.Symbols -> {
+                    setOnClickListener { tap(it); listener.onKey(key.action) }
+                    setOnLongClickListener { it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); listener.onSettingsTap(); true }
+                    // Screen readers announce the long press as "Open Wirl settings".
+                    androidx.core.view.ViewCompat.replaceAccessibilityAction(
+                        this,
+                        androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK,
+                        context.getString(R.string.keyboard_open_settings),
+                        null,
+                    )
                 }
                 else -> {
                     setOnClickListener { tap(it); listener.onKey(key.action) }

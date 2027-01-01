@@ -290,7 +290,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    /** The gear: opens Wirl's settings, and puts the keyboard away. A dictation in progress is discarded when it hides. */
+    /** A long press on ?123 / ABC: opens Wirl's settings, and puts the keyboard away. A dictation in progress is discarded when it hides. */
     override fun onSettingsTap() {
         requestHideSelf(0)
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

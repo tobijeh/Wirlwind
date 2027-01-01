@@ -119,11 +119,11 @@ class WirlKeyboardViewTest {
         assertEquals(R.drawable.ic_keyboard_search, iconOf(context.getString(R.string.keyboard_enter)))
     }
 
-    @Test fun theGearOpensWirl() {
+    @Test fun longPressingTheNumbersKeyOpensWirl() {
         val recorder = Recorder()
         val view = WirlKeyboardView(context, recorder)
-        assertEquals(context.getString(R.string.keyboard_open_settings), view.settingsButton.contentDescription)
-        view.settingsButton.performClick()
+        view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, false))
+        keyLabeled(view, "?123").performLongClick()
         assertTrue(recorder.settingsTapped)
     }
 
