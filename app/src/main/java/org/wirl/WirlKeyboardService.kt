@@ -191,6 +191,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     private fun refreshClip() {
         val v = view ?: return
+        v.setClipboardAvailable(runCatching { clipboard.hasPrimaryClip() }.getOrDefault(false))
         if (state != State.IDLE) return v.showClip(null)
         val clip = recentClip() ?: return v.showClip(null)
         val image = isImage(clip)
@@ -210,8 +211,17 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     /** Pastes the recent clip: text is typed at the cursor; an image goes to the app if it takes images, else the app pastes it. */
     override fun onClipTap() {
+        paste(recentClip() ?: return refreshClip())
+    }
+
+    /** The clipboard button: pastes what's there, however long ago it was copied. */
+    override fun onClipboardTap() {
+        val clip = runCatching { clipboard.primaryClip }.getOrNull()?.takeIf { it.itemCount > 0 } ?: return refreshClip()
+        paste(clip)
+    }
+
+    private fun paste(clip: android.content.ClipData) {
         val ic = currentInputConnection ?: return
-        val clip = recentClip() ?: return refreshClip()
         val item = clip.getItemAt(0)
         if (isImage(clip)) {
             val info = currentInputEditorInfo

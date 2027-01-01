@@ -42,6 +42,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         fun onClipTap()
         /** The gear in the strip's left corner was tapped: open Wirl. */
         fun onSettingsTap()
+        /** The clipboard button was tapped: paste what's on the clipboard, however long ago it was copied. */
+        fun onClipboardTap()
         /** A long press on 🌐: the system keyboard picker. */
         fun onLanguageKeyLongPress()
     }
@@ -58,6 +60,12 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     /** The gear in the strip's left corner: opens Wirl's settings. */
     internal val settingsButton = ImageView(context)
 
+    /** Beside the gear: pastes what's on the clipboard. Dimmed when there's nothing to paste. */
+    internal val clipboardButton = ImageView(context)
+
+    /** The letter shown above a key while it's held, as on Gboard, since the finger covers the key. */
+    internal val keyPreview = TextView(context)
+
     /** Shift's state, drawn on its key: an outline arrow, filled for one capital, and underlined when locked. */
     private var shiftMode = ShiftState.Mode.OFF
 
@@ -72,7 +80,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     internal val keys = LinearLayout(context)
     internal val emojiPage = LinearLayout(context)
     private val emojiGrid = RecyclerView(context)
-    private val emojiTabs = LinearLayout(context)
+    internal val emojiTabs = LinearLayout(context)
     private val handler = Handler(Looper.getMainLooper())
     private var repeating: Runnable? = null
 
@@ -123,20 +131,11 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(8f), 0, dp(8f), 0)
         }
-        settingsButton.apply {
-            setImageResource(R.drawable.ic_keyboard_settings)
-            imageTintList = ColorStateList.valueOf(color(R.color.keyboard_key_text))
-            alpha = 0.8f
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
-            background = android.graphics.drawable.RippleDrawable(
-                ColorStateList.valueOf(color(R.color.keyboard_key_pressed)), null,
-                android.graphics.drawable.ShapeDrawable(android.graphics.drawable.shapes.OvalShape()),
-            )
-            contentDescription = context.getString(R.string.keyboard_open_settings)
-            setOnClickListener { tap(this); listener.onSettingsTap() }
-        }
-        strip.addView(settingsButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
+        stripIcon(settingsButton, R.drawable.ic_keyboard_settings, R.string.keyboard_open_settings) { listener.onSettingsTap() }
+        strip.addView(settingsButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(2f) })
+        stripIcon(clipboardButton, R.drawable.ic_keyboard_clipboard, R.string.keyboard_paste_clipboard) { listener.onClipboardTap() }
+        strip.addView(clipboardButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
+        setClipboardAvailable(false)
         clipChip.apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -235,6 +234,27 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         slideTrack.setTextColor(color(if (armed) R.color.white else R.color.brand))
     }
 
+    /** A round, flat icon button in the strip, tinted like the key labels. */
+    private fun stripIcon(view: ImageView, icon: Int, description: Int, onTap: () -> Unit) = view.apply {
+        setImageResource(icon)
+        imageTintList = ColorStateList.valueOf(color(R.color.keyboard_key_text))
+        alpha = ICON_ALPHA
+        scaleType = ImageView.ScaleType.CENTER_INSIDE
+        setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
+        background = android.graphics.drawable.RippleDrawable(
+            ColorStateList.valueOf(color(R.color.keyboard_key_pressed)), null,
+            android.graphics.drawable.ShapeDrawable(android.graphics.drawable.shapes.OvalShape()),
+        )
+        contentDescription = context.getString(description)
+        setOnClickListener { tap(this); onTap() }
+    }
+
+    /** Dims the clipboard button when there's nothing to paste. */
+    fun setClipboardAvailable(available: Boolean) {
+        clipboardButton.isEnabled = available
+        clipboardButton.alpha = if (available) ICON_ALPHA else ICON_ALPHA * 0.35f
+    }
+
     /** Shows the language badge with [tag] on the Wirl button, or hides it (null). */
     fun showLanguageBadge(tag: String?) {
         languageBadge.text = tag.orEmpty()
@@ -251,6 +271,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
     /** Shows [rows] of keys in place of whatever was showing. */
     fun showKeys(rows: List<List<Key>>, shift: ShiftState.Mode = ShiftState.Mode.OFF, enter: Int? = null) {
+        hidePreview()
         shiftMode = shift
         enterAction = enter
         stopRepeat()
@@ -300,10 +321,49 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     setOnClickListener { tap(it); listener.onKey(key.action) }
                     setOnLongClickListener { listener.onLanguageKeyLongPress(); true }
                 }
-                else -> setOnClickListener { tap(it); listener.onKey(key.action) }
+                else -> {
+                    setOnClickListener { tap(it); listener.onKey(key.action) }
+                    // A single character shows above the finger while held.
+                    if (key.action is KeyAction.Text && key.label.length == 1) {
+                        setOnTouchListener { v, e ->
+                            when (e.actionMasked) {
+                                MotionEvent.ACTION_DOWN -> showPreview(v, key.label)
+                                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> hidePreview()
+                            }
+                            false
+                        }
+                    }
+                }
             }
         }
     }
+
+    /** Shows [label] in a raised key above [key], drawn in this view's overlay so it can rise over the row above. */
+    private fun showPreview(key: View, label: String) {
+        hidePreview()
+        // The key's place in this view, found through its parents (reliable before and after it's on screen).
+        val r = android.graphics.Rect(0, 0, key.width, key.height).also { offsetDescendantRectToMyCoords(key, it) }
+        val x = r.left
+        val y = r.top
+        val w = key.width + dp(PREVIEW_EXTRA_DP) * 2
+        val h = (key.height * 1.25f).toInt()
+        keyPreview.apply {
+            text = label
+            gravity = Gravity.CENTER
+            setTextColor(color(R.color.keyboard_key_text))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
+            background = rounded(R.color.keyboard_key_pressed, 10f)
+            elevation = dp(4f).toFloat()
+            measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            // Centred over the key, kept inside the keyboard's edges, its bottom a little over the key's top.
+            val left = (x - dp(PREVIEW_EXTRA_DP)).coerceIn(0, maxOf(0, this@WirlKeyboardView.width - w))
+            val top = maxOf(0, y - h + dp(6f))
+            layout(left, top, left + w, top + h)
+        }
+        overlay.add(keyPreview)
+    }
+
+    private fun hidePreview() = overlay.remove(keyPreview)
 
     /** The outline icon drawn on a key in place of its label, or null for a text key. */
     private fun iconFor(action: KeyAction): Int? = when (action) {
@@ -383,23 +443,47 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         keys.visibility = GONE
         emojiPage.visibility = VISIBLE
         emojiTabs.removeAllViews()
-        fun tab(label: String, function: Boolean = true, onTap: (View) -> Unit) {
-            emojiTabs.addView(
-                TextView(context).apply {
-                    text = label
-                    gravity = Gravity.CENTER
-                    setTextColor(color(R.color.keyboard_key_text))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (label.length > 2) 13f else 17f)
-                    background = keyBackground(function)
-                    setOnClickListener { tap(it); onTap(it) }
-                },
-                LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dp(2f), dp(3f), dp(2f), dp(3f)) },
-            )
+        emojiTabs.gravity = Gravity.CENTER_VERTICAL
+        emojiTabs.setPadding(dp(4f), 0, dp(4f), 0)
+        // A flat bar like Gboard's: small outline icons, the open one in a soft pill with the accent colour.
+        val categoryTabs = mutableListOf<ImageView>()
+        fun select(selected: ImageView) = categoryTabs.forEach { tab ->
+            val on = tab === selected
+            tab.imageTintList = ColorStateList.valueOf(color(if (on) R.color.settings_accent else R.color.keyboard_key_text))
+            tab.alpha = if (on) 1f else ICON_ALPHA
+            tab.background = if (on) rounded(R.color.keyboard_key, 14f) else null
         }
-        tab("ABC") { listener.onKey(KeyAction.Emoji) }
-        tab("🕘", function = false) { fillEmoji(recent.ifEmpty { Emoji.CATEGORIES.first().emoji }) }
-        for (category in Emoji.CATEGORIES) tab(category.icon, function = false) { fillEmoji(category.emoji) }
-        tab("⌫") { listener.onKey(KeyAction.Delete) }
+        fun iconTab(icon: Int, description: String, category: Boolean, onTap: () -> Unit): ImageView = ImageView(context).apply {
+            setImageResource(icon)
+            imageTintList = ColorStateList.valueOf(color(R.color.keyboard_key_text))
+            alpha = ICON_ALPHA
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
+            contentDescription = description
+            setOnClickListener { tap(it); if (category) select(this); onTap() }
+            emojiTabs.addView(this, LayoutParams(0, dp(36f), 1f).apply { setMargins(dp(1f), 0, dp(1f), 0) })
+            if (category) categoryTabs += this
+        }
+        emojiTabs.addView(
+            TextView(context).apply {
+                text = context.getString(R.string.keyboard_abc)
+                gravity = Gravity.CENTER
+                setTextColor(color(R.color.keyboard_key_text))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                background = keyBackground(true)
+                contentDescription = context.getString(R.string.keyboard_back_to_letters)
+                setOnClickListener { tap(it); listener.onKey(KeyAction.Emoji) }
+            },
+            LayoutParams(0, dp(36f), 1.4f).apply { marginEnd = dp(4f) },
+        )
+        val recentTab = iconTab(R.drawable.ic_emoji_tab_recent, context.getString(R.string.keyboard_emoji_recent), true) {
+            fillEmoji(recent.ifEmpty { Emoji.CATEGORIES.first().emoji })
+        }
+        Emoji.CATEGORIES.forEachIndexed { i, category ->
+            iconTab(CATEGORY_ICONS.getOrElse(i) { R.drawable.ic_keyboard_emoji }, category.icon, true) { fillEmoji(category.emoji) }
+        }
+        iconTab(R.drawable.ic_keyboard_delete, context.getString(R.string.keyboard_delete), false) { listener.onKey(KeyAction.Delete) }
+        select(if (recent.isNotEmpty()) recentTab else categoryTabs[1])
         fillEmoji(recent.ifEmpty { Emoji.CATEGORIES.first().emoji })
     }
 
@@ -495,6 +579,25 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     companion object {
         /** As thin as Gboard's toolbar. */
         const val STRIP_DP = 44f
+        /** The strip's and emoji tabs' icons are a touch softer than the key labels, as on Gboard. */
+        const val ICON_ALPHA = 0.8f
+
+        /** How much wider than its key the held-key preview is, on each side. */
+        const val PREVIEW_EXTRA_DP = 4f
+
+        /** The emoji page's category tabs, in the order of [Emoji.CATEGORIES]. */
+        val CATEGORY_ICONS = listOf(
+            R.drawable.ic_keyboard_emoji,
+            R.drawable.ic_emoji_tab_people,
+            R.drawable.ic_emoji_tab_hearts,
+            R.drawable.ic_emoji_tab_nature,
+            R.drawable.ic_emoji_tab_food,
+            R.drawable.ic_emoji_tab_activity,
+            R.drawable.ic_emoji_tab_travel,
+            R.drawable.ic_emoji_tab_objects,
+            R.drawable.ic_emoji_tab_symbols,
+        )
+
         /** About the size of Gboard's microphone button. */
         const val BUTTON_DP = 34f
 
