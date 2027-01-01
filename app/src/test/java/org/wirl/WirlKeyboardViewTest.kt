@@ -2,6 +2,7 @@ package org.wirl
 
 import android.content.Context
 import android.content.Intent
+import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -59,9 +60,30 @@ class WirlKeyboardViewTest {
         view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted = false))
         assertEquals(5, view.keys.childCount)
         keyLabeled(view, "q").performClick()
-        keyLabeled(view, context.getString(R.string.keyboard_switch_language)).performClick()
-        keyLabeled(view, "English").performClick()
-        assertEquals(listOf(KeyAction.Text("q"), KeyAction.Language, KeyAction.Space), recorder.keys)
+        val space = keyLabeled(view, "English")
+        touch(space, MotionEvent.ACTION_DOWN, 100f)
+        touch(space, MotionEvent.ACTION_UP, 100f)
+        // A sideways swipe on the space bar switches the language and types no space.
+        touch(space, MotionEvent.ACTION_DOWN, 100f)
+        touch(space, MotionEvent.ACTION_MOVE, 100f + 60f * context.resources.displayMetrics.density)
+        touch(space, MotionEvent.ACTION_UP, 100f + 60f * context.resources.displayMetrics.density)
+        assertEquals(listOf(KeyAction.Text("q"), KeyAction.Space, KeyAction.Language), recorder.keys)
+    }
+
+    private fun touch(v: View, action: Int, x: Float) {
+        val e = MotionEvent.obtain(0L, 0L, action, x, 10f, 0)
+        v.dispatchTouchEvent(e)
+        e.recycle()
+    }
+
+    @Test fun holdingTheCommaOpensEmoji() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted = false))
+        val comma = keyLabeled(view, ",")
+        comma.performClick()
+        comma.performLongClick()
+        assertEquals(listOf(KeyAction.Text(","), KeyAction.Emoji), recorder.keys)
     }
 
     @Test fun theEmojiPageTakesThePlaceOfTheKeys() {
@@ -83,10 +105,11 @@ class WirlKeyboardViewTest {
     @Test fun emojiAndLanguageKeysAreOutlineIconsNotColouredEmoji() {
         val view = WirlKeyboardView(context, Recorder())
         view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted = false))
-        val emoji = keyLabeled(view, context.getString(R.string.keyboard_emoji))
-        val language = keyLabeled(view, context.getString(R.string.keyboard_switch_language))
-        assertTrue(emoji is android.widget.ImageView)
-        assertTrue(language is android.widget.ImageView)
+        // The comma's emoji hint is an outline icon, never a coloured emoji glyph.
+        val comma = keyLabeled(view, ",") as android.widget.FrameLayout
+        assertTrue((0 until comma.childCount).any { comma.getChildAt(it) is android.widget.ImageView })
+        view.showEmoji(emptyList())
+        assertTrue(view.emojiTabs.childCount > 0)
     }
 
     @Test fun theBadgeAndClipChipShowAndHide() {

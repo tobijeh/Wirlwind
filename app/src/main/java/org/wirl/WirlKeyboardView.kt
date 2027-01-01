@@ -272,8 +272,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     /** The white bold word in a pill, in the app's font. */
     private fun pillLabel(view: TextView) = view.apply {
         setTextColor(android.graphics.Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        // A quiet word next to the icon: regular weight, a touch smaller than the keys' labels.
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        typeface = android.graphics.Typeface.create(typeface, android.graphics.Typeface.NORMAL)
         maxLines = 1
         includeFontPadding = false
     }
@@ -373,6 +374,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
     private fun keyView(key: Key): View {
         if (key.action == KeyAction.Gap) return View(context)
+        if (key.hint != null) return hintedKey(key)
         val icon = iconFor(key.action)
         val view: View = if (icon != null) {
             // Emoji and language keys are flat outline icons in the label colour, like Gboard's, not coloured emoji.
@@ -388,6 +390,11 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 setTextColor(color(R.color.keyboard_key_text))
                 val long = key.label.length > 1 && key.action is KeyAction.Text && key.label != ".com"
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (key.label.length > 2 || long) 15f else 21f)
+                // The language name on the space bar is small and soft, as on Gboard.
+                if (key.action == KeyAction.Space) {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    alpha = 0.7f
+                }
             }
         }
         return view.apply {
@@ -406,6 +413,13 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     setOnClickListener { tap(it); listener.onKey(key.action) }
                     setOnLongClickListener { listener.onLanguageKeyLongPress(); true }
                 }
+                // Tap for a space; swipe sideways to switch English / Hebrew; hold for the system keyboard picker.
+                KeyAction.Space -> {
+                    setOnTouchListener(SpaceTouch())
+                    androidx.core.view.ViewCompat.addAccessibilityAction(this, context.getString(R.string.keyboard_switch_language)) { _, _ ->
+                        listener.onKey(KeyAction.Language); true
+                    }
+                }
                 // A long press on ?123 / ABC opens Wirl's settings.
                 KeyAction.Symbols -> {
                     setOnClickListener { tap(it); listener.onKey(key.action) }
@@ -420,6 +434,15 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 }
                 else -> {
                     setOnClickListener { tap(it); listener.onKey(key.action) }
+                    // Holding the comma opens emoji, as on Gboard.
+                    key.longPress?.let { held ->
+                        setOnLongClickListener {
+                            hidePreview()
+                            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            listener.onKey(held)
+                            true
+                        }
+                    }
                     // A single character shows above the finger while held.
                     if (key.action is KeyAction.Text && key.label.length == 1) {
                         setOnTouchListener { v, e ->
@@ -432,6 +455,71 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * A key with a small outline icon in its corner for what holding it does (the comma's emoji). The frame takes the
+     * touches; the label sits inside.
+     */
+    private fun hintedKey(key: Key): View {
+        val plain = keyView(key.copy(hint = null))
+        val frame = FrameLayout(context)
+        frame.background = plain.background
+        plain.background = null
+        frame.contentDescription = plain.contentDescription
+        plain.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        frame.addView(plain, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        frame.addView(
+            ImageView(context).apply {
+                setImageResource(iconFor(key.longPress ?: KeyAction.Emoji) ?: R.drawable.ic_keyboard_emoji)
+                imageTintList = ColorStateList.valueOf(color(R.color.keyboard_key_text))
+                alpha = 0.55f
+            },
+            FrameLayout.LayoutParams(dp(11f), dp(11f), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(KEY_GAP_DP + 4f), dp(KEY_GAP_DP + 5f), 0) },
+        )
+        // The label view keeps the tap, long press and preview; the frame passes its touches on.
+        frame.setOnTouchListener { _, e -> plain.dispatchTouchEvent(e).also { frame.isPressed = plain.isPressed } }
+        // Screen readers and tests click the frame itself.
+        frame.setOnClickListener { plain.performClick() }
+        frame.setOnLongClickListener { plain.performLongClick() }
+        return frame
+    }
+
+    /** The space bar: a tap types a space, a sideways swipe switches the language, a hold opens the keyboard picker. */
+    private inner class SpaceTouch : OnTouchListener {
+        private var downX = 0f
+        private var swiped = false
+        private var held = false
+        private var target: View? = null
+        private val hold = Runnable {
+            if (swiped) return@Runnable
+            held = true
+            target?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            listener.onLanguageKeyLongPress()
+        }
+
+        override fun onTouch(v: View, e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.x; swiped = false; held = false; target = v
+                    v.isPressed = true
+                    handler.postDelayed(hold, SPACE_HOLD_MS)
+                }
+                MotionEvent.ACTION_MOVE -> if (!swiped && !held && abs(e.x - downX) >= dp(SPACE_SWIPE_DP)) {
+                    swiped = true
+                    handler.removeCallbacks(hold)
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    listener.onKey(KeyAction.Language)
+                }
+                MotionEvent.ACTION_UP -> {
+                    handler.removeCallbacks(hold)
+                    v.isPressed = false
+                    if (!swiped && !held) { tap(v); listener.onKey(KeyAction.Space) }
+                }
+                MotionEvent.ACTION_CANCEL -> { handler.removeCallbacks(hold); v.isPressed = false }
+            }
+            return true
         }
     }
 
@@ -1099,6 +1187,12 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
         /** Space under the bottom row, above the navigation bar. */
         const val BOTTOM_DP = 6f
+
+        /** How far a finger moves along the space bar to switch the language. */
+        const val SPACE_SWIPE_DP = 40f
+
+        /** How long the space bar is held to open the keyboard picker. */
+        const val SPACE_HOLD_MS = 500L
         const val REPEAT_DELAY_MS = 400L
         const val REPEAT_MS = 50L
     }

@@ -19,7 +19,29 @@ class WirlKeyboardTest {
         assertEquals("qwertyuiop".map { it.toString() }, labels(rows[1]))
         assertEquals("asdfghjkl".map { it.toString() }, labels(rows[2]))
         assertEquals(listOf("⇧") + "zxcvbnm".map { it.toString() } + listOf("⌫"), labels(rows[3]))
-        assertEquals(listOf("?123", "😊", "🌐", ",", "English", ".", "⏎"), labels(rows[4]))
+        assertEquals(listOf("?123", ",", "English", ".", "⏎"), labels(rows[4]))
+    }
+
+    @Test fun theSpaceBarIsWideAndInTheMiddle() {
+        for (field in listOf(FieldKind.TEXT, FieldKind.NUMBER, FieldKind.PASSWORD)) {
+            val bottom = KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, field, shifted = false).last()
+            val space = bottom.indexOfFirst { it.action == KeyAction.Space }
+            val left = bottom.take(space).sumOf { it.weight.toDouble() }
+            val right = bottom.drop(space + 1).sumOf { it.weight.toDouble() }
+            assertEquals("centred in $field", left, right, 0.001)
+            assertTrue("half the row in $field", bottom[space].weight >= 5f)
+        }
+        val comma = KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, false).last().first { it.label == "," }
+        assertEquals("holding the comma opens emoji", KeyAction.Emoji, comma.longPress)
+    }
+
+    @Test fun shiftTurnsTheNumberRowIntoSymbols() {
+        val shifted = KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted = true)
+        assertEquals("!@#$%^&*()".map { it.toString() }, labels(shifted[0]))
+        val plain = KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted = false)
+        assertEquals("1234567890".map { it.toString() }, labels(plain[0]))
+        val hebrew = KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.HEBREW, FieldKind.TEXT, shifted = true)
+        assertEquals("1234567890".map { it.toString() }, labels(hebrew[0]))
     }
 
     @Test fun shiftShowsCapitals() {

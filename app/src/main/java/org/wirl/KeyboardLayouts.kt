@@ -15,15 +15,25 @@ sealed interface KeyAction {
     data object Symbols : KeyAction
     /** Between the two symbols pages. */
     data object MoreSymbols : KeyAction
-    /** English ↔ Hebrew. A long press opens the system keyboard picker. */
+    /** English ↔ Hebrew: a sideways swipe on the space bar. A long press on it opens the system keyboard picker. */
     data object Language : KeyAction
     data object Emoji : KeyAction
     /** An empty gap, for the half-key indents of the middle letter rows. */
     data object Gap : KeyAction
 }
 
-/** One key: its label, what it does, its width relative to a letter key, and whether it's a function key (tinted). */
-data class Key(val label: String, val action: KeyAction, val weight: Float = 1f, val function: Boolean = false)
+/**
+ * One key: its label, what it does, its width relative to a letter key, and whether it's a function key (tinted).
+ * [longPress] is what holding it does (shown as a small [hint] in its corner), as the comma opens emoji on Gboard.
+ */
+data class Key(
+    val label: String,
+    val action: KeyAction,
+    val weight: Float = 1f,
+    val function: Boolean = false,
+    val longPress: KeyAction? = null,
+    val hint: String? = null,
+)
 
 /** The kind of field being typed into, from its input type. */
 enum class FieldKind {
@@ -75,6 +85,9 @@ object KeyboardHeight {
 object KeyboardLayouts {
     private val NUMBERS = "1234567890".map { key(it) }
 
+    /** With shift on, the number row types the symbols above the numbers, as on Gboard. */
+    private val SHIFTED_NUMBERS = "!@#$%^&*()".map { key(it) }
+
     private val ENGLISH = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
     private val HEBREW = listOf("קראטוןםפ", "שדגכעיחלךף", "זסבהנמצתץ")
 
@@ -87,7 +100,10 @@ object KeyboardLayouts {
     private val halfGap = Key("", KeyAction.Gap, 0.5f)
 
     fun rows(page: KeyboardPage, language: KeyboardLanguage, field: FieldKind, shifted: Boolean): List<List<Key>> =
-        listOf(NUMBERS) + middleRows(page, language, shifted) + listOf(bottomRow(page, language, field))
+        listOf(numberRow(page, language, shifted)) + middleRows(page, language, shifted) + listOf(bottomRow(page, language, field))
+
+    private fun numberRow(page: KeyboardPage, language: KeyboardLanguage, shifted: Boolean): List<Key> =
+        if (shifted && page == KeyboardPage.LETTERS && language == KeyboardLanguage.ENGLISH) SHIFTED_NUMBERS else NUMBERS
 
     private fun middleRows(page: KeyboardPage, language: KeyboardLanguage, shifted: Boolean): List<List<Key>> = when (page) {
         KeyboardPage.LETTERS -> when (language) {
@@ -120,18 +136,20 @@ object KeyboardLayouts {
         )
     }
 
-    /** ?123 (or ABC), emoji (@ in email fields), the language key, comma or .com, space, period and enter. Widths add to 10. */
+    /**
+     * ?123 (or ABC), comma, space, period and enter, with the space bar wide and in the middle of the row. Emoji is a long
+     * press on the comma, and the language a sideways swipe on the space bar, as Gboard can do. Email and web-address
+     * fields get @ and .com in place of the comma. Widths add to 10.
+     */
     private fun bottomRow(page: KeyboardPage, language: KeyboardLanguage, field: FieldKind): List<Key> {
         val pageKey = Key(if (page == KeyboardPage.LETTERS) "?123" else "ABC", KeyAction.Symbols, 1.5f, function = true)
-        val globe = Key("🌐", KeyAction.Language, 1f, function = true)
         val period = Key(".", KeyAction.Text("."))
         val enter = Key("⏎", KeyAction.Enter, 1.5f, function = true)
         return if (field == FieldKind.EMAIL || field == FieldKind.URI) {
             listOf(
                 pageKey,
                 Key("@", KeyAction.Text("@")),
-                globe,
-                Key(language.spaceLabel, KeyAction.Space, 2.5f),
+                Key(language.spaceLabel, KeyAction.Space, 3.5f),
                 Key(".com", KeyAction.Text(".com"), 1.5f),
                 period,
                 enter,
@@ -139,10 +157,8 @@ object KeyboardLayouts {
         } else {
             listOf(
                 pageKey,
-                Key("😊", KeyAction.Emoji, 1f, function = true),
-                globe,
-                Key(",", KeyAction.Text(",")),
-                Key(language.spaceLabel, KeyAction.Space, 3f),
+                Key(",", KeyAction.Text(","), longPress = KeyAction.Emoji, hint = "😊"),
+                Key(language.spaceLabel, KeyAction.Space, 5f),
                 period,
                 enter,
             )
