@@ -45,7 +45,8 @@ Java_org_wirl_WhisperNative_nativeFree(JNIEnv * /* env */, jobject /* thiz */, j
 // Transcribes 16 kHz mono float samples. Returns the text, or null if whisper.cpp reports an error.
 JNIEXPORT jstring JNICALL
 Java_org_wirl_WhisperNative_nativeTranscribe(JNIEnv *env, jobject /* thiz */, jlong handle, jfloatArray pcm,
-                                             jstring language, jstring prompt, jint threads, jint audioCtx) {
+                                             jstring language, jstring prompt, jint threads, jint audioCtx,
+                                             jint maxTokens) {
     auto *ctx = reinterpret_cast<whisper_context *>(handle);
     if (ctx == nullptr) return nullptr;
 
@@ -60,6 +61,8 @@ Java_org_wirl_WhisperNative_nativeTranscribe(JNIEnv *env, jobject /* thiz */, jl
     params.translate = false;
     // Each chunk stands alone: no timestamps, and no text carried over from earlier chunks.
     params.no_timestamps = true;
+    // A cap on the text for this chunk's length, so a repetition loop stops early instead of running on for seconds.
+    params.max_tokens = maxTokens > 0 ? maxTokens : 0;
     params.no_context = true;
     params.single_segment = false;
     // Greedy decoding without temperature fallback. The fallback re-decodes a chunk at higher temperatures whenever the

@@ -163,7 +163,8 @@ class WhisperSession(
     /** Sends the current chunk for transcription if it had speech. Returns the new size, which is 0. */
     private fun endChunk(chunk: FloatArray, size: Int, detector: PauseDetector): Int {
         val hadSpeech = detector.reset()
-        if (hadSpeech) pipeline.submit(chunk.copyOf(size))
+        // Without the quiet at either end: Whisper invents sentences for silence.
+        if (hadSpeech) pipeline.submit(SilenceTrim.trim(chunk, size))
         return 0
     }
 

@@ -22,7 +22,8 @@ object DiagnosticsText {
         for (chunk in outcome.chunks) {
             val error = chunk.error?.let { ", error: $it" }.orEmpty()
             val dropped = chunk.dropReason?.let { ", dropped: $it" }.orEmpty()
-            appendLine("chunk ${chunk.seq}: ${chunk.transcribeMs} ms for ${chunk.samples} samples$error$dropped")
+            val repeats = chunk.repeatNote?.let { ", $it" }.orEmpty()
+            appendLine("chunk ${chunk.seq}: ${chunk.transcribeMs} ms for ${chunk.samples} samples$error$dropped$repeats")
         }
         append("stop to text: ${outcome.stopToTextMs} ms")
         if (!outcome.finished) append("\nwarning: transcription didn't finish in time")
