@@ -182,6 +182,14 @@
                 <com.google.android.material.slider.Slider android:id="@+id/keyboardHeight" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:valueFrom="38" android:valueTo="62" android:stepSize="1" app:tickVisible="false" android:contentDescription="@string/keyboard_height_title"/>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
+<!-- The Wirl keyboard's autocorrect: fixes obvious typos and suggests words; learned words can be forgotten. -->
+        <com.google.android.material.card.MaterialCardView android:id="@+id/keyboardTypingCard" style="@style/Widget.Wirl.Settings.Card" android:layout_marginTop="16dp">
+            <LinearLayout style="@style/Wirl_CardBody">
+                <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/keyboardAutocorrect" style="@style/Wirl_Row" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/keyboard_autocorrect_toggle"/>
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="@string/keyboard_autocorrect_help" android:textSize="14sp" android:textColor="@color/settings_text_secondary"/>
+                <com.google.android.material.button.MaterialButton android:id="@+id/keyboardForgetWords" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="@string/keyboard_forget_words"/>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 <!-- The Wirl keyboard's clipboard page: screenshots need the photos permission; the history can be cleared. -->
         <com.google.android.material.card.MaterialCardView android:id="@+id/keyboardClipboardCard" style="@style/Widget.Wirl.Settings.Card" android:layout_marginTop="16dp">
             <LinearLayout style="@style/Wirl_CardBody">

@@ -77,6 +77,11 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         prefs = Prefs(this)
         // While Wirl is the phone's keyboard, Android lets it see each copy, so the clipboard page keeps a history.
         runCatching { clipboard.addPrimaryClipChangedListener(historyListener) }
+        // Read the word list off the main thread, so the first word typed doesn't wait for it.
+        scope.launch(Dispatchers.Default) {
+            runCatching { WordList.english(this@WirlKeyboardService) }
+            launch(Dispatchers.Main) { if (showing) prepareSpeller() }
+        }
     }
 
     override fun onCreateInputView(): View = WirlKeyboardView(this, this).also {
@@ -96,6 +101,15 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     /** The copy time of the clip last pasted from the chip, so the chip goes once it's used. */
     private var pastedClipAt: Long? = null
 
+    // --- Autocorrect ---
+    /** Words learned from the user (kept on the phone). */
+    private val learnedStore by lazy { LearnedWordStore(this) }
+    private var learned = LearnedWords()
+    /** The speller for this field, or null while the word list loads or where autocorrect is off. */
+    private var speller: Speller? = null
+    /** The correction just made, which the next delete takes back. */
+    private var lastFix: LastCorrection? = null
+
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
@@ -114,8 +128,11 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         emojiShown = false
         clipPageShown = false
         shift.follow(capsMode())
+        lastFix = null
+        prepareSpeller()
         render()
         refreshStrip()
+        refreshSuggestions()
         // Load the model while the user decides what to say, so the first chunk doesn't wait.
         if (field.allowsDictation) SpeechModels.preload(this, prefs.whisperModel, prefs.whisperThreads)
     }
@@ -134,6 +151,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         val before = shift.shifted
         shift.follow(capsMode())
         if (shift.shifted != before) render()
+        refreshSuggestions()
     }
 
     override fun onDestroy() {
@@ -165,14 +183,17 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
                 KeyboardLayouts.enterAction(currentInputEditorInfo?.imeOptions ?: 0),
             )
         }
+        refreshSuggestions()
     }
 
     override fun onKey(action: KeyAction) {
         val ic = currentInputConnection ?: return
         // Typing on means the user has moved on from Claude's change: the Undo chip goes.
         if (undo != null && action !is KeyAction.Shift && action !is KeyAction.Symbols && action !is KeyAction.MoreSymbols && action !is KeyAction.Emoji) clearUndo()
+        if (action !is KeyAction.Shift && action !is KeyAction.Delete) lastFix = null
         when (action) {
             is KeyAction.Text -> {
+                if (action.text.length == 1 && action.text[0] in TypedWord.ENDINGS && endWord(ic, action.text)) return
                 val letters = page == KeyboardPage.LETTERS && prefs.keyboardLanguage == KeyboardLanguage.ENGLISH
                 ic.commitText(if (letters && shift.shifted) action.text.uppercase() else action.text, 1)
                 if (letters && shift.shifted) {
@@ -180,8 +201,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
                     if (!shift.shifted) render()
                 }
             }
-            KeyAction.Space -> ic.commitText(" ", 1)
+            KeyAction.Space -> if (!endWord(ic, " ")) ic.commitText(" ", 1)
             KeyAction.Delete -> {
+                if (takeBackFix(ic)) return
                 if (!ic.getSelectedText(0).isNullOrEmpty()) ic.commitText("", 1) else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
             }
             KeyAction.Enter -> {
@@ -200,6 +222,97 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             KeyAction.Emoji -> { emojiShown = !emojiShown; clipPageShown = false; render() }
             KeyAction.Gap -> Unit
         }
+    }
+
+    // --- Autocorrect ------------------------------------------------------------------------------------
+
+    /** Autocorrect runs in ordinary English text fields, when it's on and the app hasn't asked for no suggestions. */
+    private fun autocorrectHere(): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        return prefs.keyboardAutocorrect &&
+            field == FieldKind.TEXT &&
+            prefs.keyboardLanguage == KeyboardLanguage.ENGLISH &&
+            info.inputType and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
+    }
+
+    /** Builds the speller for this field: the word list, the words learned, and the Wirl dictionary's terms. */
+    private fun prepareSpeller() {
+        speller = null
+        if (!autocorrectHere()) return
+        val words = WordList.loaded() ?: return
+        learned = learnedStore.load()
+        val terms = runCatching { DictionaryRepository.get(this).entries.value }.getOrDefault(emptyList())
+            .flatMap { it.term.lowercase().split(Regex("[^\\p{L}']+")) }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        speller = Speller(words, learned, terms)
+    }
+
+    /**
+     * A word ends with [ending] (a space or punctuation): fix it if it's an obvious typo. Returns true when it typed the
+     * ending itself.
+     */
+    private fun endWord(ic: android.view.inputmethod.InputConnection, ending: String): Boolean {
+        val s = speller ?: return false
+        if (!ic.getSelectedText(0).isNullOrEmpty()) return false
+        if (TypedWord.midWord(ic.getTextAfterCursor(1, 0))) return false
+        val word = TypedWord.before(ic.getTextBeforeCursor(WORD_LOOKBACK, 0)) ?: return false
+        val fix = s.correctionFor(word)
+        if (fix == null) {
+            if (!s.isKnown(word)) remember(learned.kept(word))
+            return false
+        }
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(word.length, 0)
+        ic.commitText(fix + ending, 1)
+        ic.endBatchEdit()
+        lastFix = LastCorrection(word, fix, ending)
+        return true
+    }
+
+    /** Delete right after a correction puts the word back as typed, and the keyboard won't make that correction again. */
+    private fun takeBackFix(ic: android.view.inputmethod.InputConnection): Boolean {
+        val fix = lastFix ?: return false
+        lastFix = null
+        if (!fix.stillThere(ic.getTextBeforeCursor(fix.corrected.length + fix.ending.length, 0))) return false
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(fix.corrected.length + fix.ending.length, 0)
+        ic.commitText(fix.typed + fix.ending, 1)
+        ic.endBatchEdit()
+        remember(learned.undid(fix.typed, fix.corrected))
+        return true
+    }
+
+    private fun remember(words: LearnedWords) {
+        if (words == learned) return
+        learned = words
+        learnedStore.save(words)
+        prepareSpeller()
+    }
+
+    /** Suggestions for the word being typed, in the strip; none while dictating, selecting or between words. */
+    private fun refreshSuggestions() {
+        val v = view ?: return
+        val s = speller
+        val ic = currentInputConnection
+        if (s == null || ic == null || state != State.IDLE || clipPageShown || emojiShown || selStart != selEnd) {
+            v.showSuggestions(null)
+            return
+        }
+        val word = if (TypedWord.midWord(ic.getTextAfterCursor(1, 0))) null else TypedWord.before(ic.getTextBeforeCursor(WORD_LOOKBACK, 0))
+        v.showSuggestions(word?.let { s.suggest(it) })
+    }
+
+    override fun onSuggestionTap(word: String, asTyped: Boolean) {
+        val ic = currentInputConnection ?: return
+        clearUndo()
+        lastFix = null
+        val typed = TypedWord.before(ic.getTextBeforeCursor(WORD_LOOKBACK, 0)) ?: ""
+        ic.beginBatchEdit()
+        if (typed.isNotEmpty()) ic.deleteSurroundingText(typed.length, 0)
+        ic.commitText("$word ", 1)
+        ic.endBatchEdit()
+        if (asTyped) remember(learned.added(word))
     }
 
     override fun onEmoji(emoji: String) {
@@ -468,6 +581,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     private fun refreshStrip(message: String? = null) {
         val v = view ?: return
+        if (state != State.IDLE) v.showSuggestions(null)
         val blocked = blocker()
         v.setSayAvailable(!(blocked != null && state == State.IDLE))
         v.recording = state == State.RECORDING
@@ -867,6 +981,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     }
 
     companion object {
+        /** How far back to look for the word being typed. */
+        private const val WORD_LOOKBACK = 48
+
         /** True while the Wirl keyboard is on screen. The bubble hides then, so there's one Wirl button, not two. */
         @Volatile var showing = false
             private set
