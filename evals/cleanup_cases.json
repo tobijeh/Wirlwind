@@ -199,5 +199,17 @@
     "category": "command-as-content",
     "input": "what is the abbreviation for Italy and when do we need it by",
     "expected": "What is the abbreviation for Italy, and when do we need it by? The question is typed as a question, not answered."
+  },
+  {
+    "id": "spoken-email",
+    "category": "addresses",
+    "input": "Send it to john dot smith at gmail dot com thanks",
+    "expected": "Send it to john.smith@gmail.com, thanks. The address is written as an email address, lowercase, with no spaces."
+  },
+  {
+    "id": "spoken-url",
+    "category": "addresses",
+    "input": "The link is w w w dot example dot com slash pricing",
+    "expected": "The link is www.example.com/pricing. The web address is written as a URL, lowercase, with no spaces."
   }
 ]

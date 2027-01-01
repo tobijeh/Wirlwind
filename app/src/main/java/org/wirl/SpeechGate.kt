@@ -116,6 +116,12 @@ object SpeechGate {
 
     private val FILLERS = setOf("um", "umm", "uh", "uhh", "uhm", "erm", "er", "ah", "hmm", "hmmm", "hm", "mm", "mmm", "mhm")
 
+    /** Signs of a spoken email or web address: "dot", "slash", "at sign", or a word at a domain ("at gmail.com"). */
+    private val SPOKEN_ADDRESS = Regex(
+        "\\b(?:dot|slash|at sign|underscore)\\b|\\bat [\\w.]+\\.(?:com|org|net|io|co|ca|uk|edu|gov|il|hk)\\b|\\bw w w\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** Self-corrections and spoken commands, which cleanup carries out. */
     private val CLEANUP_CUES = Regex(
         "\\b(?:i mean|no wait|wait|sorry|actually|or rather|scratch that|not that|delete that|undo that|new paragraph|" +
@@ -136,6 +142,8 @@ object SpeechGate {
         if (said.isEmpty() || said.size > AS_HEARD_MAX_WORDS || !mostlyLatin(heard) || dictionaryHit) return false
         if (said.any { it in FILLERS }) return false
         if (said.zipWithNext().any { (a, b) -> a == b }) return false
+        // A spoken email or web address ("john dot smith at gmail dot com") is written as an address by cleanup.
+        if (SPOKEN_ADDRESS.containsMatchIn(heard)) return false
         return !CLEANUP_CUES.containsMatchIn(heard)
     }
 

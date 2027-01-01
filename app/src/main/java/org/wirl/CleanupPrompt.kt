@@ -29,6 +29,7 @@ Work in three steps:
 - Fix punctuation, capitalization, and grammar.
 - Remove filler words (um, uh, like, you know, basically) and empty hedges that add nothing.
 - Use the personal dictionary to correct names and special terms.
+- Email addresses and web addresses: when the speaker spells one out ('john dot smith at gmail dot com', 'w w w dot example dot com slash pricing'), write it as an address, lowercase with no spaces: john.smith@gmail.com, www.example.com/pricing. Keep the words around it as they are.
 
 Rules:
 - Keep the speaker's meaning, tone, and voice. A casual text should still sound casual.

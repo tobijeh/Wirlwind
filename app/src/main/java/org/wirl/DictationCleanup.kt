@@ -40,7 +40,9 @@ object DictationCleanup {
         if (SpeechGate.textToInsert(spoken, aiEnabled, cleaned) == null) {
             return CleanupResult(null, cleaned, claude, nothingLine(cleaned))
         }
-        val outcome = if (asHeard) DictationOutcome.AsHeard(spoken) else DictationDecision.decide(spoken, aiEnabled, cleaned, dictionaryTerms)
+        val decided = if (asHeard) DictationOutcome.AsHeard(spoken) else DictationDecision.decide(spoken, aiEnabled, cleaned, dictionaryTerms)
+        // A spoken row of numbers is typed as one string of digits, whoever wrote the text.
+        val outcome = decided.withText(DigitRuns.join(decided.text))
         return CleanupResult(outcome, cleaned, claude, line(aiEnabled, outcome, cleaned))
     }
 
