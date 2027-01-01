@@ -27,6 +27,17 @@ class PrefsTest {
         assertTrue(prefs.dictionary.isEmpty())
     }
 
+    @Test fun keyboardLanguagesDefaultToEnglishAndKeepTheOneInUse() {
+        val prefs = Prefs(context)
+        assertEquals(setOf(KeyboardLanguage.ENGLISH), prefs.keyboardLanguages)
+        prefs.keyboardLanguage = KeyboardLanguage.HEBREW
+        assertEquals("someone already typing Hebrew keeps it", setOf(KeyboardLanguage.ENGLISH, KeyboardLanguage.HEBREW), prefs.keyboardLanguages)
+        prefs.keyboardLanguages = setOf(KeyboardLanguage.ENGLISH)
+        assertEquals("the letters follow: Hebrew is off", KeyboardLanguage.ENGLISH, prefs.keyboardLanguage)
+        prefs.keyboardLanguages = emptySet()
+        assertEquals(setOf(KeyboardLanguage.ENGLISH), prefs.keyboardLanguages)
+    }
+
     @Test fun sizeAndOpacityPersistAcrossInstances() {
         Prefs(context).apply {
             bubbleSizeDp = 72

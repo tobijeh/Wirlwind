@@ -426,7 +426,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     setOnClickListener { tap(it); listener.onKey(key.action) }
                     setOnLongClickListener { listener.onLanguageKeyLongPress(); true }
                 }
-                // Tap for a space; swipe sideways to switch English / Hebrew; hold for the system keyboard picker.
+                // Tap for a space; hold or swipe sideways for the next keyboard language.
                 KeyAction.Space -> {
                     setOnTouchListener(SpaceTouch())
                     androidx.core.view.ViewCompat.addAccessibilityAction(this, context.getString(R.string.keyboard_switch_language)) { _, _ ->
@@ -499,7 +499,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         return frame
     }
 
-    /** The space bar: a tap types a space, a sideways swipe switches the language, a hold opens the keyboard picker. */
+    /** The space bar: a tap types a space; a hold or a sideways swipe switches to the next of the user's keyboard languages. */
     private inner class SpaceTouch : OnTouchListener {
         private var downX = 0f
         private var swiped = false
@@ -509,7 +509,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             if (swiped) return@Runnable
             held = true
             target?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            listener.onLanguageKeyLongPress()
+            listener.onKey(KeyAction.Language)
         }
 
         override fun onTouch(v: View, e: MotionEvent): Boolean {

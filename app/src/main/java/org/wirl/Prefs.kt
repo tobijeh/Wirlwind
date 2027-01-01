@@ -100,10 +100,31 @@ class Prefs(context: Context) {
         get() = plain.getBoolean(KEY_MODEL_OFFER_SHOWN, false)
         set(value) = plain.edit().putBoolean(KEY_MODEL_OFFER_SHOWN, value).apply()
 
-    /** The Wirl keyboard's letters: English or Hebrew, switched with its 🌐 key. */
+    /** The Wirl keyboard's letters now: one of [keyboardLanguages], switched by holding or swiping the space bar. */
     var keyboardLanguage: KeyboardLanguage
-        get() = KeyboardLanguage.entries.firstOrNull { it.name == plain.getString(KEY_KEYBOARD_LANGUAGE, null) } ?: KeyboardLanguage.ENGLISH
+        get() {
+            val saved = KeyboardLanguage.entries.firstOrNull { it.name == plain.getString(KEY_KEYBOARD_LANGUAGE, null) } ?: KeyboardLanguage.ENGLISH
+            val on = keyboardLanguages
+            return if (saved in on) saved else KeyboardLanguage.entries.first { it in on }
+        }
         set(value) = plain.edit().putString(KEY_KEYBOARD_LANGUAGE, value.name).apply()
+
+    /**
+     * The keyboard languages the user turned on (Settings › Keyboard), never empty. Until they choose, English, plus
+     * Hebrew for anyone already typing in it.
+     */
+    var keyboardLanguages: Set<KeyboardLanguage>
+        get() {
+            val saved = plain.getString(KEY_KEYBOARD_LANGUAGES, null)
+            val on = if (saved == null) {
+                val current = KeyboardLanguage.entries.firstOrNull { it.name == plain.getString(KEY_KEYBOARD_LANGUAGE, null) }
+                setOfNotNull(KeyboardLanguage.ENGLISH, current)
+            } else {
+                saved.split(',').mapNotNull { n -> KeyboardLanguage.entries.firstOrNull { it.name == n } }.toSet()
+            }
+            return on.ifEmpty { setOf(KeyboardLanguage.ENGLISH) }
+        }
+        set(value) = plain.edit().putString(KEY_KEYBOARD_LANGUAGES, value.ifEmpty { setOf(KeyboardLanguage.ENGLISH) }.joinToString(",") { it.name }).apply()
 
     /** How tall the Wirl keyboard's keys are, in dp (the slider on Settings › Keyboard). */
     var keyboardKeyDp: Int
@@ -293,6 +314,7 @@ class Prefs(context: Context) {
         const val KEY_KEYBOARD_LANGUAGE = "keyboard_language"
         const val KEY_KEYBOARD_HEIGHT = "keyboard_height"
         const val KEY_KEYBOARD_AUTOCORRECT = "keyboard_autocorrect"
+        const val KEY_KEYBOARD_LANGUAGES = "keyboard_languages"
         const val KEY_RECENT_EMOJI = "recent_emoji"
         const val KEY_MUTED_STREAMS = "muted_streams"
         const val KEY_DIAGNOSTICS = "diagnostics"
@@ -312,7 +334,7 @@ class Prefs(context: Context) {
         val RESETTABLE_KEYS = listOf(
             KEY_BUBBLE_ENABLED, KEY_BUBBLE_X, KEY_BUBBLE_Y, KEY_BUBBLE_SIZE, KEY_BUBBLE_OPACITY, KEY_BUBBLE_ICON,
             KEY_SHOW_DONE_CHECK, KEY_SHOW_DONE_MESSAGE, KEY_STYLE_NOTES, KEY_DICTATION_CLEANUP,
-            KEY_DICTATION_LANGUAGE, KEY_PROMPT, KEY_DICTATION_ENGINE, KEY_WHISPER_MODEL, KEY_ACTIVE_MODELS, KEY_KEYBOARD_LANGUAGE, KEY_KEYBOARD_HEIGHT, KEY_KEYBOARD_AUTOCORRECT, KEY_ALLOW_MOBILE_DATA,
+            KEY_DICTATION_LANGUAGE, KEY_PROMPT, KEY_DICTATION_ENGINE, KEY_WHISPER_MODEL, KEY_ACTIVE_MODELS, KEY_KEYBOARD_LANGUAGE, KEY_KEYBOARD_HEIGHT, KEY_KEYBOARD_AUTOCORRECT, KEY_KEYBOARD_LANGUAGES, KEY_ALLOW_MOBILE_DATA,
             KEY_DEVELOPER_OPTIONS, KEY_WHISPER_THREADS,
         )
         const val KEY_PACK_PREFIX = "onDevicePack_"

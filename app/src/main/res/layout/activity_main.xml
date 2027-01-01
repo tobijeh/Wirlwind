@@ -182,6 +182,15 @@
                 <com.google.android.material.slider.Slider android:id="@+id/keyboardHeight" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:valueFrom="38" android:valueTo="62" android:stepSize="1" app:tickVisible="false" android:contentDescription="@string/keyboard_height_title"/>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
+<!-- The Wirl keyboard's languages: the space bar switches between the ones ticked here. -->
+        <com.google.android.material.card.MaterialCardView android:id="@+id/keyboardLanguagesCard" style="@style/Widget.Wirl.Settings.Card" android:layout_marginTop="16dp">
+            <LinearLayout style="@style/Wirl_CardBody">
+                <TextView style="@style/Wirl_Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/keyboard_languages_title"/>
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="@string/keyboard_languages_help" android:textSize="14sp" android:textColor="@color/settings_text_secondary"/>
+                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/keyboardLanguageEnglish" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:minHeight="48dp" android:text="@string/keyboard_language_english" android:textSize="16sp" android:textColor="@color/settings_text"/>
+                <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/keyboardLanguageHebrew" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/keyboard_language_hebrew" android:textSize="16sp" android:textColor="@color/settings_text"/>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 <!-- The Wirl keyboard's autocorrect: fixes obvious typos and suggests words; learned words can be forgotten. -->
         <com.google.android.material.card.MaterialCardView android:id="@+id/keyboardTypingCard" style="@style/Widget.Wirl.Settings.Card" android:layout_marginTop="16dp">
             <LinearLayout style="@style/Wirl_CardBody">
