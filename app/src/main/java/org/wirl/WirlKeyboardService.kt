@@ -57,9 +57,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     /** True while the recording is an Ask Claude instruction rather than a dictation. */
     private var asking = false
 
-    /** The last Ask Claude change, for the Undo chip. Cleared on typing, a new field, or after [UNDO_MS]. */
+    /** Wirl's last change (dictated text, or Claude's edit), for the undo button. Cleared on typing or a new field. */
     private var undo: FieldEdit.Undo? = null
-    private val undoExpired = Runnable { clearUndo() }
 
     /** The field's selection, as last reported, for fields that don't give their whole text. */
     private var selStart = -1
@@ -212,7 +211,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     private fun refreshClip() {
         val v = view ?: return
         v.setClipboardAvailable(runCatching { clipboard.hasPrimaryClip() }.getOrDefault(false))
-        if (state != State.IDLE || undo != null) return v.showClip(null)
+        if (state != State.IDLE) return v.showClip(null)
         val clip = recentClip() ?: return v.showClip(null)
         val image = isImage(clip)
         val sensitive = android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -288,19 +287,13 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         v.setSayAvailable(!(blocked != null && state == State.IDLE))
         v.recording = state == State.RECORDING
         // While recording, the dictation language sits on the button's corner, as on Gboard.
-        // While Claude listens for an instruction (and works on it), the badge is ✦ rather than the language.
-        v.showLanguageBadge(
-            when {
-                asking && state != State.IDLE -> ASK_BADGE
-                state == State.RECORDING -> prefs.whisperModel.tag
-                else -> null
-            },
-        )
+        // The language shows on Say while dictating. Ask lights up on its own when it's the one listening.
+        v.showLanguageBadge(if (state == State.RECORDING && !asking) prefs.whisperModel.tag else null)
         v.setAskAvailable(blocked == null)
         v.showCancel(state != State.IDLE)
-        v.showUndo(undo != null && state == State.IDLE)
+        v.setUndoAvailable(undo != null && state == State.IDLE)
         // The clipboard chip shows only while idle, so the status has room while recording.
-        if (state != State.IDLE || undo != null) v.showClip(null) else refreshClip()
+        if (state != State.IDLE) v.showClip(null) else refreshClip()
         // Only messages that need attention (a result like "Raw: cleanup failed", or why dictation can't start). Otherwise
         // the strip stays empty: the button, its pill and its spinner say the rest.
         v.status.text = message ?: if (state == State.IDLE && blocked != null) getString(blocked) else ""
@@ -326,10 +319,6 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     }
 
     /** Slid left while recording: nothing is typed, as with the bubble's Slide to cancel. */
-    override fun onWirlCancel() {
-        if (state == State.RECORDING) discard("cancelled by sliding the Wirl button")
-    }
-
     /** Quick switch, as on the bubble: the next or previous ticked model. While recording, it starts again in it. */
     override fun onWirlSwipe(step: Int) {
         if (state == State.PROCESSING) return
@@ -389,7 +378,6 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     }
 
     private fun clearUndo() {
-        handler.removeCallbacks(undoExpired)
         if (undo == null) return
         undo = null
         refreshStrip()
@@ -441,6 +429,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             now = { System.currentTimeMillis() },
         ).also { it.begin() }
         state = State.RECORDING
+        view?.askActive = asking
         view?.setWirlState(BubbleView.State.RECORDING)
         QuickSwitch.startLabel(ModelCycle.canSwitch(prefs.activeModels, chosen) { WhisperApp.store(this).isReady(it.spec) }, chosen)
             ?.let { view?.flashTag(it) }
@@ -607,8 +596,6 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             ic.commitText(replacement, 1)
             ic.endBatchEdit()
             undo = FieldEdit.Undo(key, span.start, span.text, replacement)
-            handler.removeCallbacks(undoExpired)
-            handler.postDelayed(undoExpired, UNDO_MS)
             askLines += "applied: yes"
             record("Changed by Ask Claude", DiagnosticsText.attempt(timing(claude), listOf(DiagnosticsText.section("ENGINE", engine.lines()), DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines))
             finish(inserted = true, message = null)
@@ -629,7 +616,10 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         val selected = ic.getSelectedText(0)?.toString().orEmpty()
         val after = ic.getTextAfterCursor(TEXT_AROUND, 0)?.toString().orEmpty()
         val piece = TextInsertion.pieceFor(before + selected + after, before.length, before.length + selected.length, text, allowLeadingSpace = before.isNotEmpty())
+        // Where the text goes in the field, so the undo button can take it back.
+        val start = readField()?.let { minOf(it.selStart, it.selEnd) }?.takeIf { it >= 0 }
         ic.commitText(piece, 1)
+        undo = start?.let { FieldEdit.Undo(fieldKey(), it, selected, piece) }
         return piece
     }
 
@@ -700,11 +690,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         private const val DONE_MS = 1200L
         private const val MESSAGE_MS = 3500L
 
-        /** How long the Undo chip stays after Ask Claude changes the text. */
-        private const val UNDO_MS = 20_000L
 
-        /** The Wirl button's badge while Claude listens for an instruction. */
-        private const val ASK_BADGE = "✦"
+
     }
 }
 

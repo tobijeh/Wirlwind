@@ -24,9 +24,9 @@ class WirlKeyboardViewTest {
         val emoji = mutableListOf<String>()
         override fun onKey(action: KeyAction) { keys += action }
         override fun onEmoji(emoji: String) { this.emoji += emoji }
-        override fun onWirlTap() = Unit
+        var wirlTaps = 0
+        override fun onWirlTap() { wirlTaps++ }
         override fun onWirlSwipe(step: Int) = Unit
-        override fun onWirlCancel() = Unit
         override fun onClipTap() = Unit
         var settingsTapped = false
         override fun onSettingsTap() { settingsTapped = true }
@@ -155,7 +155,7 @@ class WirlKeyboardViewTest {
         view.askButton.performClick()
         assertTrue(recorder.askTapped)
         view.setAskAvailable(false)
-        assertEquals(0.35f, view.askButton.alpha, 0.01f)
+        assertEquals(0.4f, view.askButton.alpha, 0.01f)
         view.setAskAvailable(true)
         assertEquals(1f, view.askButton.alpha, 0.01f)
     }
@@ -186,17 +186,34 @@ class WirlKeyboardViewTest {
         assertEquals(View.VISIBLE, view.clipboardButton.visibility)
     }
 
-    @Test fun theUndoChipShowsAfterAChangeAndPutsItBack() {
+    @Test fun theUndoButtonIsDimmedUntilThereIsSomethingToUndo() {
         val recorder = Recorder()
         val view = WirlKeyboardView(context, recorder)
-        assertEquals(View.GONE, view.undoChip.visibility)
-        view.showUndo(true)
-        assertEquals(View.VISIBLE, view.undoChip.visibility)
-        assertEquals(context.getString(R.string.keyboard_undo_ask), view.undoChip.contentDescription)
-        view.undoChip.performClick()
+        assertEquals(false, view.undoButton.isEnabled)
+        assertEquals(context.getString(R.string.keyboard_undo_last), view.undoButton.contentDescription)
+        view.setUndoAvailable(true)
+        assertTrue(view.undoButton.isEnabled)
+        view.undoButton.performClick()
         assertTrue(recorder.undoTapped)
-        view.showUndo(false)
-        assertEquals(View.GONE, view.undoChip.visibility)
+    }
+
+    @Test fun holdingAPillRecordsUntilLetGoAndATapStartsOrSends() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        fun touch(action: Int, time: Long) = view.sayPill.dispatchTouchEvent(android.view.MotionEvent.obtain(0, time, action, 10f, 10f, 0))
+        // A quick tap: one start.
+        touch(android.view.MotionEvent.ACTION_DOWN, 0)
+        touch(android.view.MotionEvent.ACTION_UP, 50)
+        assertEquals(1, recorder.wirlTaps)
+        // Hold: recording starts after the hold time, and letting go sends.
+        touch(android.view.MotionEvent.ACTION_DOWN, 100)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(WirlKeyboardView.HOLD_MS + 50, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(2, recorder.wirlTaps)
+        view.recording = true
+        touch(android.view.MotionEvent.ACTION_UP, 900)
+        assertEquals(3, recorder.wirlTaps)
     }
 
     @Test fun holdingALetterShowsItAboveTheKey() {
