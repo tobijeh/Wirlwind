@@ -130,9 +130,10 @@ object KeyboardLayouts {
                     listOf(shift) + keys(cased[2]) + listOf(delete),
                 )
             }
-            // Hebrew has no capitals, so no shift; delete sits at the end of the top row, as on Gboard.
+            // Hebrew has no capitals, so no shift; delete sits at the end of the top row, as on Gboard. Each row is staggered
+            // half a key from the one below it: the top row starts half a key in, the middle row is full, the bottom row is indented.
             KeyboardLanguage.HEBREW -> listOf(
-                keys(HEBREW[0]) + listOf(delete),
+                listOf(halfGap) + keys(HEBREW[0]) + listOf(delete),
                 keys(HEBREW[1]),
                 listOf(halfGap) + keys(HEBREW[2]) + listOf(halfGap),
             )
