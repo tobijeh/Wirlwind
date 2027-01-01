@@ -40,6 +40,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         fun onWirlCancel()
         /** The clipboard chip was tapped: paste what was copied. */
         fun onClipTap()
+        /** The gear in the strip's left corner was tapped: open Wirl. */
+        fun onSettingsTap()
         /** A long press on 🌐: the system keyboard picker. */
         fun onLanguageKeyLongPress()
     }
@@ -52,6 +54,15 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     /** The dictation language on the Wirl button's corner while recording (EN, 粵…), like Gboard's microphone badge. */
     internal val languageBadge = TextView(context)
     private val wirlBox = FrameLayout(context)
+
+    /** The gear in the strip's left corner: opens Wirl's settings. */
+    internal val settingsButton = ImageView(context)
+
+    /** Shift's state, drawn on its key: an outline arrow, filled for one capital, and underlined when locked. */
+    private var shiftMode = ShiftState.Mode.OFF
+
+    /** What enter does in this field (an EditorInfo action), drawn on its key; null types a new line. */
+    private var enterAction: Int? = null
 
     /** A recently copied text or image: tap to paste it (Gboard's clipboard chip). Hidden when there's nothing recent. */
     internal val clipChip = LinearLayout(context)
@@ -112,6 +123,20 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(8f), 0, dp(8f), 0)
         }
+        settingsButton.apply {
+            setImageResource(R.drawable.ic_keyboard_settings)
+            imageTintList = ColorStateList.valueOf(color(R.color.keyboard_key_text))
+            alpha = 0.8f
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
+            background = android.graphics.drawable.RippleDrawable(
+                ColorStateList.valueOf(color(R.color.keyboard_key_pressed)), null,
+                android.graphics.drawable.ShapeDrawable(android.graphics.drawable.shapes.OvalShape()),
+            )
+            contentDescription = context.getString(R.string.keyboard_open_settings)
+            setOnClickListener { tap(this); listener.onSettingsTap() }
+        }
+        strip.addView(settingsButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
         clipChip.apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -225,7 +250,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     }
 
     /** Shows [rows] of keys in place of whatever was showing. */
-    fun showKeys(rows: List<List<Key>>) {
+    fun showKeys(rows: List<List<Key>>, shift: ShiftState.Mode = ShiftState.Mode.OFF, enter: Int? = null) {
+        shiftMode = shift
+        enterAction = enter
         stopRepeat()
         emojiPage.visibility = GONE
         keys.visibility = VISIBLE
@@ -282,6 +309,20 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     private fun iconFor(action: KeyAction): Int? = when (action) {
         KeyAction.Emoji -> R.drawable.ic_keyboard_emoji
         KeyAction.Language -> R.drawable.ic_keyboard_language
+        KeyAction.Delete -> R.drawable.ic_keyboard_delete
+        KeyAction.Shift -> when (shiftMode) {
+            ShiftState.Mode.OFF -> R.drawable.ic_keyboard_shift
+            ShiftState.Mode.ONCE -> R.drawable.ic_keyboard_shift_on
+            ShiftState.Mode.LOCKED -> R.drawable.ic_keyboard_shift_locked
+        }
+        // Enter shows what it does here, as on Gboard.
+        KeyAction.Enter -> when (enterAction) {
+            android.view.inputmethod.EditorInfo.IME_ACTION_SEND -> R.drawable.ic_keyboard_send
+            android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH -> R.drawable.ic_keyboard_search
+            android.view.inputmethod.EditorInfo.IME_ACTION_GO, android.view.inputmethod.EditorInfo.IME_ACTION_NEXT -> R.drawable.ic_keyboard_go
+            android.view.inputmethod.EditorInfo.IME_ACTION_DONE -> R.drawable.ic_keyboard_done
+            else -> R.drawable.ic_keyboard_return
+        }
         else -> null
     }
 

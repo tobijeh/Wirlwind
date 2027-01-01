@@ -127,7 +127,15 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     private fun render() {
         val v = view ?: return
-        if (emojiShown) v.showEmoji(prefs.recentEmoji) else v.showKeys(KeyboardLayouts.rows(page, prefs.keyboardLanguage, field, shift.shifted))
+        if (emojiShown) {
+            v.showEmoji(prefs.recentEmoji)
+        } else {
+            v.showKeys(
+                KeyboardLayouts.rows(page, prefs.keyboardLanguage, field, shift.shifted),
+                shift.mode,
+                KeyboardLayouts.enterAction(currentInputEditorInfo?.imeOptions ?: 0),
+            )
+        }
     }
 
     override fun onKey(action: KeyAction) {
@@ -270,6 +278,12 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     private fun openWirl() {
         val intent = if (!micAllowed()) Intent(this, SetupActivity::class.java) else Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_DICTATION)
         startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** The gear: opens Wirl's settings, and puts the keyboard away. A dictation in progress is discarded when it hides. */
+    override fun onSettingsTap() {
+        requestHideSelf(0)
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** Slid left while recording: nothing is typed, as with the bubble's Slide to cancel. */
