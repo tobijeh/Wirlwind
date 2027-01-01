@@ -29,6 +29,7 @@ Work in three steps:
 - Fix punctuation, capitalization, and grammar.
 - Remove filler words (um, uh, like, you know, basically) and empty hedges that add nothing.
 - Use the personal dictionary to correct names and special terms.
+- Numbers: when the speaker reads out a run of digits (a phone number, a code, an account or reference number, or just a row of numbers), write it as one unbroken string of digits. Don't add hyphens, spaces, dots, or brackets between them unless the speaker says them.
 
 Rules:
 - Keep the speaker's meaning, tone, and voice. A casual text should still sound casual.
