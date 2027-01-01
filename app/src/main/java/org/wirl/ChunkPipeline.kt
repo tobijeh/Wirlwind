@@ -14,6 +14,8 @@ data class ChunkResult(
     val samples: Int,
     /** Set when the model's text was dropped as a sound annotation or silence, so nothing is inserted for it. */
     val dropReason: String? = null,
+    /** Set when the model got stuck repeating itself, and what was done about it. */
+    val repeatNote: String? = null,
 )
 
 /**
@@ -39,7 +41,7 @@ class ChunkAssembler {
      * The whole text so far, in order, with single spaces. Chunks meet without a space where both sides are Chinese
      * (or another script written without spaces), so Cantonese chunks join into one run of text.
      */
-    fun text(): String = texts.values.filter { it.isNotEmpty() }.fold("") { joined, next ->
+    fun text(): String = RepeatGuard.dropEchoes(texts.values.toList()).filter { it.isNotEmpty() }.fold("") { joined, next ->
         when {
             joined.isEmpty() -> next
             noSpaceBetween(joined.last(), next.first()) -> joined + next
@@ -111,10 +113,21 @@ class ChunkPipeline(
         val started = now()
         val result = try {
             val transcriber = model() ?: throw IOException("The Whisper model isn't loaded")
-            val raw = transcriber.transcribe(pcm, language, prompt)
-            val spoken = TranscriptFilter.clean(raw)
+            var raw = transcriber.transcribe(pcm, language, prompt)
+            var note: String? = null
+            // Stuck in a loop: try once more with the model's full listening window, which loops far less, and keep
+            // whichever reads better. Then cut anything still repeated.
+            if (RepeatGuard.loops(raw)) {
+                val again = runCatching { transcriber.transcribeCarefully(pcm, language, prompt) }.getOrNull()
+                val retried = again != null && RepeatGuard.collapse(again).removed < RepeatGuard.collapse(raw).removed
+                if (retried) raw = again!!
+                note = if (retried) "repeat loop, retried with the full window" else "repeat loop"
+            }
+            val collapsed = RepeatGuard.collapse(raw)
+            if (collapsed.looped) note = "${note ?: "repeat loop"}, ${collapsed.removed} repeats cut"
+            val spoken = TranscriptFilter.clean(collapsed.text)
             val dropped = if (raw.isNotBlank() && spoken.isBlank()) "sound or silence only" else null
-            ChunkResult(seq, spoken, null, now() - started, pcm.size, dropped)
+            ChunkResult(seq, spoken, null, now() - started, pcm.size, dropped, note)
         } catch (e: Throwable) {
             ChunkResult(seq, "", e.message ?: e.javaClass.simpleName, now() - started, pcm.size)
         }

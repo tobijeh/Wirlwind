@@ -22,6 +22,7 @@ internal object WhisperNative {
         prompt: String?,
         threads: Int,
         audioCtx: Int,
+        maxTokens: Int,
     ): String?
 
 }
