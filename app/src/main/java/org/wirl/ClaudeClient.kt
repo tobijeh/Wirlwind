@@ -5,7 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * The one cleanup function. Dictation is its only caller; never add a second implementation.
+ * The one cleanup function. Hold-to-clean and dictation both call it, so the same text gets the same request and result.
  * Only dictation passes recognizer [alternatives]. The model is always [ClaudeApi.MODEL].
  */
 class CleanupPipeline(
@@ -35,7 +35,7 @@ class CleanupPipeline(
 
 object ClaudeClient {
     /**
-     * Cleans dictated [text], with its recognizer alternatives. [mode] is the dictation's
+     * Cleans [text]. Dictation passes its recognizer alternatives; hold-to-clean passes none. [mode] is the dictation's
      * language mode: Cantonese or Mandarin when that model, or Google's recognizer in that language, made the transcript.
      */
     suspend fun clean(
