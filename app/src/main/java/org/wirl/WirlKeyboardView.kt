@@ -735,18 +735,31 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             spinner.visibility = if (newState == BubbleView.State.BUSY) VISIBLE else GONE
             check.visibility = if (newState == BubbleView.State.DONE) VISIBLE else GONE
             glyph.imageTintList = if (idleTint != null && !recordingNow) ColorStateList.valueOf(color(idleTint)) else null
-            // While recording the icon breathes, as the bubble's ring pulses.
+            // While listening the whole pill pulses: its colour breathes between light and deep purple and it swells a
+            // little, as the bubble's ring pulses.
             pulse?.cancel()
             pulse = null
-            glyph.alpha = 1f
+            root.scaleX = 1f
+            root.scaleY = 1f
             if (recordingNow) {
-                pulse = android.animation.ValueAnimator.ofFloat(1f, 0.45f).apply {
-                    duration = 700
+                val light = color(R.color.brand)
+                val deep = color(R.color.bubble_fill)
+                val mix = android.animation.ArgbEvaluator()
+                pulse = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = PULSE_MS
                     repeatMode = android.animation.ValueAnimator.REVERSE
                     repeatCount = android.animation.ValueAnimator.INFINITE
-                    addUpdateListener { glyph.alpha = it.animatedValue as Float }
+                    interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+                    addUpdateListener {
+                        val t = it.animatedValue as Float
+                        fill.setColor(mix.evaluate(t, light, deep) as Int)
+                        val scale = 1f + PULSE_SWELL * (1f - t)
+                        root.scaleX = scale
+                        root.scaleY = scale
+                    }
                     start()
                 }
+                return run { removeCallbacks(restore); label.text = wordNow() }
             }
             fill.setColor(
                 color(
@@ -883,6 +896,12 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
         /** Holding a pill still this long starts recording until you let go. A shorter press is a tap. */
         const val HOLD_MS = 300L
+
+        /** One breath of the listening pill, light to deep purple (and back). */
+        const val PULSE_MS = 650L
+
+        /** How much the listening pill swells at the top of each breath. */
+        const val PULSE_SWELL = 0.05f
 
         /** The space drawn around each key. It still belongs to the key, so taps in it count. */
         const val KEY_GAP_DP = 3f
