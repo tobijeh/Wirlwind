@@ -44,6 +44,14 @@ class SetupActivity : AppCompatActivity() {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.anthropic.com/settings/keys")))
         }
         binding.openAccessibility.setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        // The Wirl keyboard: switch it on in the phone's keyboard settings, then choose it.
+        binding.keyboardSetup.setOnClickListener {
+            if (WirlKeyboardStatus.isEnabled(this)) {
+                getSystemService(android.view.inputmethod.InputMethodManager::class.java).showInputMethodPicker()
+            } else {
+                startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+            }
+        }
         binding.allowMic.setOnClickListener { micPermission.launch(Manifest.permission.RECORD_AUDIO) }
         binding.openBattery.setOnClickListener {
             startActivity(
@@ -69,12 +77,27 @@ class SetupActivity : AppCompatActivity() {
 
         row(SetupChecklist.Item.API_KEY, status, binding.apiStatus)
         row(SetupChecklist.Item.ACCESSIBILITY, status, binding.accessStatus)
+        refreshKeyboard()
         row(SetupChecklist.Item.MICROPHONE, status, binding.micStatus)
         row(SetupChecklist.Item.BATTERY, status, binding.batteryStatus)
         row(SetupChecklist.Item.SPEECH_MODEL, status, binding.testStatus)
         refreshModel(status[SetupChecklist.Item.SPEECH_MODEL] == true)
         binding.batteryTip.text = getString(tipFor(Build.MANUFACTURER))
         refreshSync()
+    }
+
+    /** The keyboard button: turn it on, then choose it, then it says it's in use. */
+    private fun refreshKeyboard() {
+        val enabled = WirlKeyboardStatus.isEnabled(this)
+        val chosen = enabled && WirlKeyboardStatus.isDefault(this)
+        binding.keyboardSetup.isEnabled = !chosen
+        binding.keyboardSetup.text = getString(
+            when {
+                chosen -> R.string.setup_keyboard_in_use
+                enabled -> R.string.setup_keyboard_choose
+                else -> R.string.setup_keyboard_turn_on
+            },
+        )
     }
 
     /** The optional sync item: a check once a computer is paired, no warning when not (it's optional). */
@@ -102,7 +125,8 @@ class SetupActivity : AppCompatActivity() {
             val prefs = Prefs(context)
             return SetupChecklist.status(
                 apiKeySaved = prefs.apiKey.isNotBlank(),
-                accessibilityOn = isAccessibilityOn(context),
+                // The bubble needs accessibility; the Wirl keyboard doesn't. Either one is enough.
+                accessibilityOn = isAccessibilityOn(context) || WirlKeyboardStatus.isEnabled(context),
                 microphoneAllowed = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                     PackageManager.PERMISSION_GRANTED,
                 batteryUnrestricted = context.getSystemService(PowerManager::class.java)

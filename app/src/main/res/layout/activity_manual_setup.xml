@@ -139,6 +139,23 @@
                         android:layout_height="48dp"
                         android:layout_marginTop="12dp"
                         android:text="@string/open_settings" />
+
+                    <!-- Or the Wirl keyboard, which doesn't need accessibility. -->
+                    <TextView
+                        android:id="@+id/keyboardHelp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:text="@string/setup_keyboard_help"
+                        android:textAppearance="?attr/textAppearanceBodySmall" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/keyboardSetup"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/setup_keyboard_turn_on" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

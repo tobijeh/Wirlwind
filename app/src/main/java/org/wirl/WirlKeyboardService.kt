@@ -1,0 +1,462 @@
+package org.wirl
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.inputmethodservice.InputMethodService
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+
+/**
+ * The Wirl keyboard: a basic English and Hebrew keyboard with emoji, and Wirl's dictation on the button in its top
+ * strip. It doesn't need accessibility, so phones that switch accessibility services off (some Oppo and other Chinese
+ * phones) leave it alone. Dictation is the same as the bubble's: the same on-phone models ([SpeechModels]), the same
+ * cleanup decision ([DictationCleanup]) and the same Diagnostics. The text is typed at the cursor through the keyboard,
+ * so no clipboard and no paste check are needed. Google's recognizer isn't used here: without an on-phone model, the
+ * button says to download one.
+ */
+class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
+    private enum class State { IDLE, RECORDING, PROCESSING }
+
+    private lateinit var prefs: Prefs
+    private var view: WirlKeyboardView? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private var page = KeyboardPage.LETTERS
+    private var emojiShown = false
+    private val shift = ShiftState()
+    private var field = FieldKind.TEXT
+
+    private var state = State.IDLE
+    private var whisper: WhisperSession? = null
+    private var job: Job? = null
+    private var sound: DictationSound? = null
+    private var model: WhisperModel? = null
+    private var engineLines = ""
+    private var attemptStart = 0L
+    private var stopTappedAt = 0L
+
+    private val backToIdle = Runnable {
+        if (state == State.IDLE) view?.wirlButton?.setState(BubbleView.State.IDLE)
+        refreshStrip()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        prefs = Prefs(this)
+    }
+
+    override fun onCreateInputView(): View = WirlKeyboardView(this, this).also {
+        view = it
+        render()
+        refreshStrip()
+    }
+
+    /** Never the full-screen editor in landscape: the keyboard stays a keyboard. */
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        // Moved to another field while dictating: nothing goes into the new one.
+        if (!restarting && state != State.IDLE) discard("moved to another field")
+        showing = true
+        field = FieldKind.of(info.inputType)
+        page = KeyboardPage.LETTERS
+        emojiShown = false
+        shift.follow(capsMode())
+        render()
+        refreshStrip()
+        // Load the model while the user decides what to say, so the first chunk doesn't wait.
+        if (field.allowsDictation) SpeechModels.preload(this, prefs.whisperModel, prefs.whisperThreads)
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        showing = false
+        if (state != State.IDLE) discard("keyboard closed")
+        super.onFinishInputView(finishingInput)
+    }
+
+    override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        val before = shift.shifted
+        shift.follow(capsMode())
+        if (shift.shifted != before) render()
+    }
+
+    override fun onDestroy() {
+        showing = false
+        discard("keyboard closed")
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    // --- Keys -------------------------------------------------------------------------------------
+
+    private fun capsMode(): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        if (field != FieldKind.TEXT || prefs.keyboardLanguage != KeyboardLanguage.ENGLISH) return false
+        return (currentInputConnection?.getCursorCapsMode(info.inputType) ?: 0) != 0
+    }
+
+    private fun render() {
+        val v = view ?: return
+        if (emojiShown) v.showEmoji(prefs.recentEmoji) else v.showKeys(KeyboardLayouts.rows(page, prefs.keyboardLanguage, field, shift.shifted))
+    }
+
+    override fun onKey(action: KeyAction) {
+        val ic = currentInputConnection ?: return
+        when (action) {
+            is KeyAction.Text -> {
+                val letters = page == KeyboardPage.LETTERS && prefs.keyboardLanguage == KeyboardLanguage.ENGLISH
+                ic.commitText(if (letters && shift.shifted) action.text.uppercase() else action.text, 1)
+                if (letters && shift.shifted) {
+                    shift.afterLetter()
+                    if (!shift.shifted) render()
+                }
+            }
+            KeyAction.Space -> ic.commitText(" ", 1)
+            KeyAction.Delete -> {
+                if (!ic.getSelectedText(0).isNullOrEmpty()) ic.commitText("", 1) else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+            }
+            KeyAction.Enter -> {
+                val editorAction = KeyboardLayouts.enterAction(currentInputEditorInfo?.imeOptions ?: 0)
+                if (editorAction != null) ic.performEditorAction(editorAction) else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            }
+            KeyAction.Shift -> { shift.tap(System.currentTimeMillis()); render() }
+            KeyAction.Symbols -> { page = if (page == KeyboardPage.LETTERS) KeyboardPage.SYMBOLS else KeyboardPage.LETTERS; render() }
+            KeyAction.MoreSymbols -> { page = if (page == KeyboardPage.SYMBOLS) KeyboardPage.MORE_SYMBOLS else KeyboardPage.SYMBOLS; render() }
+            KeyAction.Language -> {
+                prefs.keyboardLanguage = if (prefs.keyboardLanguage == KeyboardLanguage.ENGLISH) KeyboardLanguage.HEBREW else KeyboardLanguage.ENGLISH
+                page = KeyboardPage.LETTERS
+                shift.follow(capsMode())
+                render()
+            }
+            KeyAction.Emoji -> { emojiShown = !emojiShown; render() }
+            KeyAction.Gap -> Unit
+        }
+    }
+
+    override fun onEmoji(emoji: String) {
+        currentInputConnection?.commitText(emoji, 1) ?: return
+        prefs.recentEmoji = Emoji.addRecent(prefs.recentEmoji, emoji)
+    }
+
+    override fun onLanguageKeyLongPress() {
+        getSystemService(InputMethodManager::class.java).showInputMethodPicker()
+    }
+
+    // --- The strip ----------------------------------------------------------------------------------
+
+    private fun modelReady(m: WhisperModel): Boolean = WhisperApp.store(this).isReady(m.spec) && ModelLibraries.loads(m)
+
+    private fun micAllowed(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    /** Why dictation can't start right now, or null when it can. */
+    private fun blocker(): Int? = when {
+        !field.allowsDictation -> R.string.keyboard_password_field
+        !micAllowed() -> R.string.keyboard_needs_mic
+        !modelReady(prefs.whisperModel) -> R.string.keyboard_needs_model
+        else -> null
+    }
+
+    private fun refreshStrip(message: String? = null) {
+        val v = view ?: return
+        v.wirlButton.setIcon(BubbleIcons.find(prefs.bubbleIcon).drawable)
+        v.languageLabel.text = prefs.whisperModel.tag
+        val blocked = blocker()
+        v.wirlButton.alpha = if (blocked != null && state == State.IDLE) 0.45f else 1f
+        v.status.text = message ?: when (state) {
+            State.RECORDING -> getString(R.string.listening)
+            State.PROCESSING -> getString(R.string.keyboard_cleaning_up)
+            State.IDLE -> getString(blocked ?: R.string.keyboard_tap_to_dictate)
+        }
+        // A blocked button says where to fix it: tapping the line opens Wirl.
+        v.status.setOnClickListener(
+            if (blocked != null && blocked != R.string.keyboard_password_field && state == State.IDLE) {
+                View.OnClickListener { openWirl() }
+            } else {
+                null
+            },
+        )
+    }
+
+    private fun openWirl() {
+        val intent = if (!micAllowed()) Intent(this, SetupActivity::class.java) else Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_DICTATION)
+        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    override fun onLanguageLabelTap() = onWirlSwipe(1)
+
+    /** Quick switch, as on the bubble: the next or previous ticked model. While recording, it starts again in it. */
+    override fun onWirlSwipe(step: Int) {
+        if (state == State.PROCESSING) return
+        val current = prefs.whisperModel
+        val next = ModelCycle.step(prefs.activeModels, current, { WhisperApp.store(this).isReady(it.spec) }, step)
+        if (next == current) return
+        val wasRecording = state == State.RECORDING
+        if (wasRecording) discard("switched to ${next.label} by swiping the Wirl button")
+        prefs.whisperModel = next
+        refreshStrip()
+        view?.wirlButton?.flashTag(next.tag)
+        if (wasRecording) startDictation() else SpeechModels.preload(this, next, prefs.whisperThreads)
+    }
+
+    // --- Dictation ----------------------------------------------------------------------------------
+
+    override fun onWirlTap() {
+        when (state) {
+            State.IDLE -> startDictation()
+            State.RECORDING -> stopDictation()
+            State.PROCESSING -> Unit
+        }
+    }
+
+    private fun startDictation() {
+        val blocked = blocker()
+        if (blocked != null) {
+            refreshStrip()
+            if (blocked != R.string.keyboard_password_field) openWirl()
+            return
+        }
+        handler.removeCallbacks(backToIdle)
+        val chosen = prefs.whisperModel
+        val threads = prefs.whisperThreads
+        val language = WhisperPrompt.languageFor(chosen)
+        // SenseVoice takes no prompt; dictionary terms reach it through Claude's cleanup instead.
+        val prompt = if (chosen.engine == ModelEngine.SENSE_VOICE) null else WhisperPrompt.build(DictionaryRepository.get(this).entries.value.map { it.term })
+        attemptStart = System.currentTimeMillis()
+        stopTappedAt = 0L
+        model = chosen
+        ClaudeClient.warmUp()
+        // Android stops background microphone use unless a microphone foreground service is running.
+        runCatching { ContextCompat.startForegroundService(this, Intent(this, DictationService::class.java)) }
+        val created = WhisperSession(SpeechModels.holderFor(this, chosen, threads), language, prompt, now = { System.currentTimeMillis() })
+        if (!created.start()) {
+            created.stop(System.currentTimeMillis()) {}
+            stopDictationService()
+            refreshStrip(getString(R.string.keyboard_mic_busy))
+            return
+        }
+        whisper = created
+        engineLines = DiagnosticsText.engineLines(chosen, language, threads, prompt)
+        DictationTones.play(DictationTones.START)
+        val audio = getSystemService(AudioManager::class.java)
+        sound = DictationSound(
+            enabled = true,
+            focus = AndroidAudioFocus(audio),
+            muter = AndroidStreamMuter(audio),
+            store = prefs.mutedStreams,
+            now = { System.currentTimeMillis() },
+        ).also { it.begin() }
+        state = State.RECORDING
+        view?.wirlButton?.setState(BubbleView.State.RECORDING)
+        QuickSwitch.startLabel(ModelCycle.canSwitch(prefs.activeModels, chosen) { WhisperApp.store(this).isReady(it.spec) }, chosen)
+            ?.let { view?.wirlButton?.flashTag(it) }
+        refreshStrip()
+    }
+
+    private fun stopDictation() {
+        val current = whisper ?: return
+        // A stray tap, under a second: discarded without processing or a message.
+        if (RecordingRules.tooShort(System.currentTimeMillis() - attemptStart)) return discard("recording under 1 second")
+        stopTappedAt = System.currentTimeMillis()
+        DictationTones.play(DictationTones.END)
+        state = State.PROCESSING
+        view?.wirlButton?.setState(BubbleView.State.BUSY)
+        refreshStrip()
+        current.stop(stopTappedAt) { outcome -> handler.post { finishRecording(current, outcome) } }
+    }
+
+    private fun finishRecording(current: WhisperSession, outcome: WhisperOutcome) {
+        // Discarded while transcribing: this outcome is dropped.
+        if (whisper !== current) return
+        whisper = null
+        stopDictationService()
+        val used = model ?: prefs.whisperModel
+        val engine = DiagnosticsText.modelLines(engineLines, outcome)
+        val modelTiming = outcome.timing(DiagnosticsText.stageName(used))
+        val soundLines = endSound()
+        val spoken = SpeechGate.spokenWords(outcome.text)
+        if (outcome.text.isBlank() || !SpeechGate.callsClaude(spoken)) {
+            val failure = outcome.chunks.firstNotNullOfOrNull { it.error }
+            val timing = DictationTiming(thermal = thermalNow(), whisper = modelTiming, stopToInsertMs = sinceStop())
+            if (failure != null) {
+                val message = getString(R.string.whisper_failed, if (used.engine == ModelEngine.SENSE_VOICE) "SenseVoice" else "Whisper", failure)
+                record(message, DiagnosticsText.attempt(timing, listOf(DiagnosticsText.section("ENGINE", engine.lines()), DiagnosticsText.section("TRANSCRIPT", listOf("(empty)"))), soundLines))
+                finish(inserted = false, message = message)
+            } else {
+                // Silence, noise, or only sound annotations: nothing goes to Claude and nothing is typed.
+                record(
+                    DictationError.messageFor(DictationError.NO_SPEECH, null),
+                    DiagnosticsText.attempt(timing, listOf(DiagnosticsText.section("ENGINE", engine.lines()), DiagnosticsText.section("TRANSCRIPT", listOf("no words spoken", "raw: ${Visible.mark(outcome.text)}"))), soundLines),
+                )
+                finish(inserted = false, message = null)
+            }
+            return
+        }
+        job = scope.launch {
+            val result = DictationCleanup.run(this@WirlKeyboardService, spoken, emptyList(), used.language.cleanupMode, fromOnPhoneModel = true)
+            // Discarded while Claude was answering (keyboard closed, moved to another field): type nothing.
+            ensureActive()
+            val chosen = result.outcome
+            if (chosen == null) {
+                val timing = DictationTiming(thermal = thermalNow(), whisper = modelTiming, claude = result.claude, stopToInsertMs = sinceStop())
+                record(
+                    DictationError.messageFor(DictationError.NO_SPEECH, null),
+                    DiagnosticsText.attempt(timing, listOf(DiagnosticsText.section("ENGINE", engine.lines()), DiagnosticsText.section("CLEANUP", listOf(result.line))), soundLines),
+                )
+                finish(inserted = false, message = null)
+                return@launch
+            }
+            val insertStart = System.nanoTime()
+            val placed = type(chosen.text)
+            val insertMs = (System.nanoTime() - insertStart) / 1_000_000
+            val note = when {
+                placed == null -> getString(R.string.copied_paste)
+                chosen is DictationOutcome.Raw && chosen.reason != null -> getString(R.string.raw_cleanup_failed, chosen.reason)
+                else -> null
+            }
+            val timing = DictationTiming(thermal = thermalNow(), whisper = modelTiming, claude = result.claude, insertMs = insertMs, stopToInsertMs = sinceStop())
+            val insertLines = listOf(
+                "raw transcript: ${Visible.mark(spoken)}",
+                "cleaned output: ${(chosen as? DictationOutcome.Cleaned)?.text?.let { Visible.mark(it) } ?: "not used"}",
+                "placed for insert: ${Visible.mark(placed ?: chosen.text)}",
+                if (placed != null) "method: keyboard (typed at the cursor)" else "method: clipboard (the field was gone)",
+            )
+            record(
+                note ?: "Typed by the Wirl keyboard",
+                DiagnosticsText.attempt(
+                    timing,
+                    listOf(
+                        DiagnosticsText.section("ENGINE", engine.lines()),
+                        DiagnosticsText.section("CLEANUP", listOf(result.line)),
+                        DiagnosticsText.section("INSERT", insertLines),
+                    ),
+                    soundLines,
+                ),
+                result.cleaned?.exceptionOrNull(),
+            )
+            finish(inserted = placed != null, message = note)
+        }
+    }
+
+    /**
+     * Types [text] at the cursor, with a space before it only where words would run together. Returns what was typed,
+     * or null when the field was gone, in which case the text goes on the clipboard instead.
+     */
+    private fun type(text: String): String? {
+        val ic = currentInputConnection
+        if (ic == null) {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Dictation", text))
+            return null
+        }
+        val before = ic.getTextBeforeCursor(TEXT_AROUND, 0)?.toString().orEmpty()
+        val selected = ic.getSelectedText(0)?.toString().orEmpty()
+        val after = ic.getTextAfterCursor(TEXT_AROUND, 0)?.toString().orEmpty()
+        val piece = TextInsertion.pieceFor(before + selected + after, before.length, before.length + selected.length, text, allowLeadingSpace = before.isNotEmpty())
+        ic.commitText(piece, 1)
+        return piece
+    }
+
+    /** Back to idle after a dictation: a green check for a moment when text went in, and a message if there is one. */
+    private fun finish(inserted: Boolean, message: String?) {
+        state = State.IDLE
+        job = null
+        view?.wirlButton?.setState(if (inserted) BubbleView.State.DONE else BubbleView.State.IDLE)
+        refreshStrip(message)
+        handler.postDelayed(backToIdle, if (message != null) MESSAGE_MS else DONE_MS)
+    }
+
+    /** Stops whatever is recording or cleaning up and throws it away: nothing is typed. [reason] goes to Diagnostics. */
+    private fun discard(reason: String) {
+        val active = state != State.IDLE
+        job?.cancel()
+        job = null
+        whisper?.cancel()
+        whisper = null
+        stopDictationService()
+        val soundLines = endSound()
+        if (active) {
+            record(
+                "Discarded: $reason",
+                DiagnosticsText.attempt(DictationTiming(thermal = thermalNow()), listOf(DiagnosticsText.section("TRANSCRIPT", listOf(reason))), soundLines),
+            )
+        }
+        state = State.IDLE
+        view?.wirlButton?.setState(BubbleView.State.IDLE)
+        refreshStrip()
+    }
+
+    private fun endSound(): List<String> {
+        val current = sound ?: return emptyList()
+        sound = null
+        current.end()
+        return current.log
+    }
+
+    private fun stopDictationService() {
+        runCatching { stopService(Intent(this, DictationService::class.java)) }
+    }
+
+    private fun sinceStop(): Long? = if (stopTappedAt > 0) System.currentTimeMillis() - stopTappedAt else null
+
+    private fun thermalNow(): String = ThermalStatus.read(getSystemService(PowerManager::class.java))
+
+    private fun record(message: String, details: String, throwable: Throwable? = null) {
+        val entry = DiagnosticEntry(
+            time = if (attemptStart == 0L) System.currentTimeMillis() else attemptStart,
+            engines = "Wirl keyboard",
+            errorCode = null,
+            message = message,
+            stackTrace = throwable?.let { android.util.Log.getStackTraceString(it) },
+            details = details,
+        )
+        prefs.diagnostics = DiagnosticsLog.add(prefs.diagnostics, entry)
+    }
+
+    companion object {
+        /** True while the Wirl keyboard is on screen. The bubble hides then, so there's one Wirl button, not two. */
+        @Volatile var showing = false
+            private set
+
+        private const val TEXT_AROUND = 200
+        private const val DONE_MS = 1200L
+        private const val MESSAGE_MS = 3500L
+    }
+}
+
+/** Whether the Wirl keyboard is switched on in the phone's keyboard settings, and whether it's the one in use. */
+object WirlKeyboardStatus {
+    private fun id(context: android.content.Context) =
+        android.content.ComponentName(context, WirlKeyboardService::class.java).flattenToShortString()
+
+    /** Switched on in Settings › Keyboards, so it can be chosen. */
+    fun isEnabled(context: android.content.Context): Boolean = runCatching {
+        context.getSystemService(InputMethodManager::class.java).enabledInputMethodList.any { it.id == id(context) }
+    }.getOrDefault(false)
+
+    /** The keyboard the phone uses now. */
+    fun isDefault(context: android.content.Context): Boolean {
+        val current = android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
+            ?: return false
+        return android.content.ComponentName.unflattenFromString(current) == android.content.ComponentName(context, WirlKeyboardService::class.java)
+    }
+}

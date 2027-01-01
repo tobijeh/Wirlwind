@@ -168,7 +168,7 @@
     <string name="setup_api_key">Claude API key</string>
     <string name="setup_api_key_help">Wirl sends your text to Claude for cleanup. Create a key at console.anthropic.com, then paste it below.</string>
     <string name="setup_get_key">Open console.anthropic.com</string>
-    <string name="setup_accessibility">Accessibility service</string>
+    <string name="setup_accessibility">Accessibility service or Wirl keyboard</string>
     <string name="setup_accessibility_help">Lets Wirl show the bubble in other apps. If the switch is greyed out, go to Settings → Apps → Wirl, tap ⋮, then Allow restricted settings.</string>
     <string name="setup_microphone">Microphone permission</string>
     <string name="setup_allow_mic">Allow microphone</string>
@@ -331,4 +331,26 @@
         <item quantity="one">%d day ago</item>
         <item quantity="other">%d days ago</item>
     </plurals>
+    <!-- The Wirl keyboard -->
+    <string name="keyboard_name">Wirl keyboard</string>
+    <string name="keyboard_subtype_english">English</string>
+    <string name="keyboard_subtype_hebrew">Hebrew</string>
+    <string name="keyboard_wirl_button">Dictate with Wirl. Swipe up or down to switch language.</string>
+    <string name="keyboard_language_label">Dictation language. Tap to switch.</string>
+    <string name="keyboard_shift">Shift</string>
+    <string name="keyboard_delete">Delete</string>
+    <string name="keyboard_enter">Enter</string>
+    <string name="keyboard_space">Space</string>
+    <string name="keyboard_switch_language">Switch between English and Hebrew. Hold to choose another keyboard.</string>
+    <string name="keyboard_emoji">Emoji</string>
+    <string name="keyboard_tap_to_dictate">Tap to dictate</string>
+    <string name="keyboard_cleaning_up">Cleaning up…</string>
+    <string name="keyboard_password_field">Dictation is off in password fields</string>
+    <string name="keyboard_needs_mic">Allow the microphone in Wirl to dictate. Tap here.</string>
+    <string name="keyboard_needs_model">Download a speech model in Wirl › Dictation. Tap here.</string>
+    <string name="keyboard_mic_busy">Couldn\'t open the microphone. Try again.</string>
+    <string name="setup_keyboard_help">Or use the Wirl keyboard instead of the bubble. It doesn\'t need accessibility, so phones that keep switching accessibility off (some Oppo, Xiaomi and other phones) leave it alone.</string>
+    <string name="setup_keyboard_turn_on">Turn on the Wirl keyboard</string>
+    <string name="setup_keyboard_choose">Choose the Wirl keyboard</string>
+    <string name="setup_keyboard_in_use">The Wirl keyboard is on and chosen</string>
 </resources>

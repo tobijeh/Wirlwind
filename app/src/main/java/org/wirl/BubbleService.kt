@@ -151,8 +151,6 @@ class BubbleService : AccessibilityService() {
         ownAudio.stop()
         endSound()
         whisper?.stop(System.currentTimeMillis()) {}
-        whisperModels?.let { old -> runCatching { modelWork.execute { old.unload() } } }
-        modelWork.shutdown()
         scope.cancel()
         handler.removeCallbacksAndMessages(null)
         if (::prefs.isInitialized) prefs.plain.unregisterOnSharedPreferenceChangeListener(prefsListener)
@@ -172,7 +170,8 @@ class BubbleService : AccessibilityService() {
     }
 
     private fun updateVisibility() {
-        val show = prefs.bubbleEnabled && (state != State.IDLE || focusedEditable() != null)
+        // While the Wirl keyboard is on screen it has the Wirl button, so the bubble stays out of the way (unless it's busy).
+        val show = prefs.bubbleEnabled && (state != State.IDLE || (focusedEditable() != null && !WirlKeyboardService.showing))
         if (show) showBubble() else {
             hideLabel()
             hideBubble()
@@ -239,15 +238,6 @@ class BubbleService : AccessibilityService() {
     /** The Whisper dictation in progress, if this one uses Whisper. */
     private var whisper: WhisperSession? = null
     private var whisperStopping = false
-    @Volatile private var whisperModels: ModelHolder? = null
-
-    /**
-     * Loads and frees speech models one at a time, off the main thread. Freeing a model waits for a load or transcription
-     * in progress (seconds for SenseVoice), so on the main thread a quick second swipe froze the screen. In order, only
-     * one model is in memory at a time.
-     */
-    private val modelWork = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "wirl-model") }
-    private var whisperModelKey: Pair<WhisperModel, Int>? = null
     /** Whisper's timing for the dictation in progress, set when its text is ready. */
     private var whisperTiming: WhisperTiming? = null
     /** Engine, model, and chunk lines for the current dictation's Diagnostics entry. */
@@ -437,9 +427,6 @@ class BubbleService : AccessibilityService() {
     private fun engineName(model: WhisperModel): String =
         if (model.engine == ModelEngine.SENSE_VOICE) "SenseVoice" else "Whisper"
 
-    /** The timing stage name in Diagnostics. */
-    private fun stageName(model: WhisperModel): String =
-        if (model.engine == ModelEngine.SENSE_VOICE) "sensevoice" else "whisper"
 
     private fun modelReady(model: WhisperModel): Boolean = WhisperApp.store(this).isReady(model.spec)
 
@@ -473,7 +460,7 @@ class BubbleService : AccessibilityService() {
             WhisperPrompt.build(DictionaryRepository.get(this).entries.value.map { it.term })
         }
         val created = WhisperSession(
-            models = modelHolderFor(model, threads),
+            models = SpeechModels.holderFor(this, model, threads),
             language = language,
             prompt = prompt,
             now = { System.currentTimeMillis() },
@@ -485,58 +472,14 @@ class BubbleService : AccessibilityService() {
         }
         whisper = created
         whisperStopping = false
-        dictationDetails = if (model.engine == ModelEngine.SENSE_VOICE) {
-            listOf(
-                "engine: sensevoice (sherpa-onnx), model: ${model.label} (${model.fileName.substringBefore(".tar")}), language: $language",
-                "threads: $threads, use_itn: ${SenseVoice.USE_ITN}, cleanup: ${model.language.cleanupMode.name.lowercase()} mode",
-            ).joinToString("\n")
-        } else {
-            listOf(
-                "engine: whisper, model: ${model.label} (${model.fileName}), language: $language",
-                "threads: $threads, initial prompt: ${if (prompt == null) "none" else "dictionary terms"}",
-            ).joinToString("\n")
-        }
+        dictationDetails = DiagnosticsText.engineLines(model, language, threads, prompt)
         DictationTones.play(DictationTones.START)
         dictationSound?.begin()
         return true
     }
 
-    /** The model for [model], kept loaded between dictations. Switching models frees the previous one. */
-    private fun modelHolderFor(model: WhisperModel, threads: Int): ModelHolder {
-        val key = model to threads
-        whisperModels?.takeIf { whisperModelKey == key }?.let { return it }
-        whisperModels?.let { old -> runCatching { modelWork.execute { old.unload() } } }
-        val store = WhisperApp.store(this)
-        val holder = ModelHolder(
-            load = {
-                val loaded = when (model.engine) {
-                    ModelEngine.WHISPER -> WhisperTranscriber.load(store.fileFor(model.spec), threads)
-                    ModelEngine.SENSE_VOICE -> SenseVoiceTranscriber.load(store.dirFor(model.spec), threads, model.language.modelCode)
-                }
-                loaded ?: run {
-                    // A file that won't load is damaged. Remove it, so later dictations use Google until it's downloaded again.
-                    Log.e(TAG, "${engineName(model)} model ${model.fileName} couldn't be loaded; deleting it")
-                    store.delete(model.spec)
-                    null
-                }
-            },
-            now = { System.currentTimeMillis() },
-            schedule = { delay, task -> handler.postDelayed({ runCatching { modelWork.execute(task) } }, delay) },
-        )
-        whisperModels = holder
-        whisperModelKey = key
-        return holder
-    }
-
     /** Loads the Whisper model in the background, so the first dictation doesn't wait for it. */
-    private fun preloadWhisper() {
-        val model = prefs.whisperModel
-        if (!ModelLibraries.loads(model)) return
-        if (!WhisperApp.store(this).isReady(model.spec)) return
-        val holder = modelHolderFor(model, prefs.whisperThreads)
-        // Skipped if the user has already swiped on to another model by the time its turn comes.
-        runCatching { modelWork.execute { if (whisperModels === holder) holder.get() } }
-    }
+    private fun preloadWhisper() = SpeechModels.preload(this, prefs.whisperModel, prefs.whisperThreads)
 
     private fun stopDictation() {
         // A stray tap, under a second: discarded without processing or a message.
@@ -733,8 +676,8 @@ class BubbleService : AccessibilityService() {
         if (whisper !== current) return
         whisper = null
         runCatching { stopService(Intent(this, DictationService::class.java)) }
-        dictationDetails = whisperLines(outcome)
-        whisperTiming = outcome.timing(stageName(whisperModelKey?.first ?: prefs.whisperModel))
+        dictationDetails = DiagnosticsText.modelLines(dictationDetails, outcome)
+        whisperTiming = outcome.timing(DiagnosticsText.stageName(SpeechModels.currentModel ?: prefs.whisperModel))
         if (outcome.text.isBlank()) {
             val failure = outcome.chunks.firstNotNullOfOrNull { it.error }
             releaseRecognizer()
@@ -744,8 +687,8 @@ class BubbleService : AccessibilityService() {
             dictationField = null
             val timing = DictationTiming(thermal = thermalNow(), whisper = whisperTiming, stopToInsertMs = stopToInsertMs())
             if (failure != null) {
-                val message = getString(R.string.whisper_failed, engineName(whisperModelKey?.first ?: prefs.whisperModel), failure)
-                recordAttempt(message, null, null, attemptDetails(timing, listOf(section("TRANSCRIPT", listOf("(empty)"))), soundLines))
+                val message = getString(R.string.whisper_failed, engineName(SpeechModels.currentModel ?: prefs.whisperModel), failure)
+                recordAttempt(message, null, null, DiagnosticsText.attempt(timing, listOf(DiagnosticsText.section("TRANSCRIPT", listOf("(empty)"))), soundLines))
                 fail(message)
             } else {
                 // Silence, noise, or only sound annotations: nothing was said, so Claude isn't called and nothing is inserted.
@@ -753,7 +696,7 @@ class BubbleService : AccessibilityService() {
                     DictationError.messageFor(DictationError.NO_SPEECH, null),
                     null,
                     null,
-                    attemptDetails(timing, listOf(section("TRANSCRIPT", listOf("no words spoken"))), soundLines),
+                    DiagnosticsText.attempt(timing, listOf(DiagnosticsText.section("TRANSCRIPT", listOf("no words spoken"))), soundLines),
                 )
                 endQuietly()
             }
@@ -762,33 +705,11 @@ class BubbleService : AccessibilityService() {
         endDictation(SessionAction.Finish(outcome.text, null, null, emptyList()))
     }
 
-    private fun whisperLines(outcome: WhisperOutcome): String = buildString {
-        appendLine(dictationDetails)
-        val afterStop = outcome.chunks.size - outcome.duringRecording
-        appendLine(
-            "chunks: ${outcome.chunks.size} total, ${outcome.duringRecording} transcribed during recording, " +
-                "$afterStop after stop, failed: ${outcome.chunks.count { it.error != null }}, missing: ${outcome.missing}",
-        )
-        for (chunk in outcome.chunks) {
-            val error = chunk.error?.let { ", error: $it" }.orEmpty()
-            val dropped = chunk.dropReason?.let { ", dropped: $it" }.orEmpty()
-            appendLine("chunk ${chunk.seq}: ${chunk.transcribeMs} ms for ${chunk.samples} samples$error$dropped")
-        }
-        append("stop to text: ${outcome.stopToTextMs} ms")
-        if (!outcome.finished) append("\nwarning: transcription didn't finish in time")
-    }
 
     /** Milliseconds from the tap to stop until now, or null if stop wasn't tapped (Google fallback started it). */
     private fun stopToInsertMs(): Long? = if (stopTappedAt > 0) System.currentTimeMillis() - stopTappedAt else null
 
-    /** One Diagnostics section: a title, then its lines indented. */
-    private fun section(title: String, lines: List<String>): String =
-        (listOf(title) + lines.filter { it.isNotBlank() }.map { "  $it" }).joinToString("\n")
 
-    /** The full Diagnostics text for one attempt: timing first, then the sections, then the sound log. */
-    private fun attemptDetails(timing: DictationTiming, sections: List<String>, soundLines: List<String>): String =
-        (listOf(section("TIMING", timing.lines())) + sections + listOf(section("SOUND", soundLines.ifEmpty { listOf("none") })))
-            .joinToString("\n\n")
 
     /** Mutes the beep streams for an automatic restart. They come back when the recognizer is ready, or shortly after. */
     private fun silenceForRestart() {
@@ -827,7 +748,7 @@ class BubbleService : AccessibilityService() {
                 message,
                 finish.errorCode,
                 null,
-                attemptDetails(timing, listOf(section("ENGINE", listOf(summary) + dictationDetails.lines()), section("TRANSCRIPT", listOf("(empty)"))), soundLines),
+                DiagnosticsText.attempt(timing, listOf(DiagnosticsText.section("ENGINE", listOf(summary) + dictationDetails.lines()), DiagnosticsText.section("TRANSCRIPT", listOf("(empty)"))), soundLines),
             )
             return fail(message)
         }
@@ -841,36 +762,25 @@ class BubbleService : AccessibilityService() {
         hideLabel()
         job = scope.launch {
             // Same pipeline as hold-to-clean. The text is inserted only after Claude has answered.
-            val aiEnabled = prefs.dictationCleanup
-            var claude: ClaudeCallTiming? = null
-            // Short, clean English from the on-phone model is typed as heard: cleanup adds little there, and can answer a
-            // short question instead of typing it. A word the dictionary may correct always goes through cleanup.
-            val dictionaryTerms = DictionaryMatcher.relevant(DictionaryRepository.get(this@BubbleService).entries.value, spoken).map { it.term }
-            val asHeard = aiEnabled && whisperTiming != null && dictationMode == CleanupMode.STANDARD &&
-                SpeechGate.typesAsHeard(spoken, dictionaryHit = dictionaryTerms.isNotEmpty())
-            // Same cleanup as hold-to-clean, plus the recognizer's alternatives to resolve unclear words.
-            val cleaned = if (aiEnabled && !asHeard) {
-                runCatching {
-                    ClaudeClient.clean(this@BubbleService, spoken, finish.alternatives, mode = dictationMode) { claude = it }
-                }
-            } else {
-                null
-            }
+            // The same decision as the Wirl keyboard: typed as heard, cleaned up, or the spoken words when Claude answered.
+            val result = DictationCleanup.run(this@BubbleService, spoken, finish.alternatives, dictationMode, fromOnPhoneModel = whisperTiming != null)
+            val cleaned = result.cleaned
+            val claude = result.claude
             // Cancelled while Claude was answering (turned off, or the bubble was reset): insert nothing.
             ensureActive()
-            if (SpeechGate.textToInsert(spoken, aiEnabled, cleaned) == null) {
+            val outcome = result.outcome
+            if (outcome == null) {
                 // Claude replied with nothing, or only with a remark about the recording: nothing is inserted, and no message.
                 val timing = DictationTiming(thermal = thermalNow(), claude = claude, stopToInsertMs = stopToInsertMs())
                 recordAttempt(
                     DictationError.messageFor(DictationError.NO_SPEECH, null),
                     null,
                     null,
-                    attemptDetails(timing, listOf(section("ENGINE", listOf(summary) + dictationDetails.lines()), section("CLEANUP", listOf(cleanupReplyLine(cleaned)))), soundLines),
+                    DiagnosticsText.attempt(timing, listOf(DiagnosticsText.section("ENGINE", listOf(summary) + dictationDetails.lines()), DiagnosticsText.section("CLEANUP", listOf(result.line))), soundLines),
                 )
                 endQuietly()
                 return@launch
             }
-            val outcome = if (asHeard) DictationOutcome.AsHeard(spoken) else DictationDecision.decide(spoken, aiEnabled, cleaned, dictionaryTerms)
             val insertStart = System.nanoTime()
             val insertion = insertDictation(field, outcome.text, spoken, (outcome as? DictationOutcome.Cleaned)?.text)
             val insertMs = (System.nanoTime() - insertStart) / 1_000_000
@@ -883,26 +793,18 @@ class BubbleService : AccessibilityService() {
                     getString(R.string.raw_cleanup_failed, outcome.reason)
                 else -> null
             }
-            val cleanupLine = when {
-                !aiEnabled -> "cleanup: off"
-                outcome is DictationOutcome.Cleaned -> "cleanup: ok"
-                outcome is DictationOutcome.AsHeard ->
-                    "cleanup: skipped, short and clean (${SpeechGate.AS_HEARD_MAX_WORDS} words or fewer, no filler, corrections, commands or dictionary words), typed as heard"
-                outcome is DictationOutcome.Spoken ->
-                    "cleanup: Claude answered instead of cleaning up (it sounded like a request), so the spoken words were inserted. Reply: ${Visible.mark(cleaned?.getOrNull())}"
-                else -> "cleanup: failed (${(outcome as DictationOutcome.Raw).reason})"
-            }
+            val cleanupLine = result.line
             val timing = DictationTiming(thermal = thermalNow(), whisper = whisperTiming, claude = claude, insertMs = insertMs, stopToInsertMs = stopToInsertMs())
             recordAttempt(
                 note ?: "Inserted by ${insertion.method.name}",
                 finish.errorCode,
                 cleaned?.exceptionOrNull(),
-                attemptDetails(
+                DiagnosticsText.attempt(
                     timing,
                     listOf(
-                        section("ENGINE", listOf(summary) + dictationDetails.lines()),
-                        section("CLEANUP", listOf(cleanupLine)),
-                        section("INSERT", insertion.details.lines()),
+                        DiagnosticsText.section("ENGINE", listOf(summary) + dictationDetails.lines()),
+                        DiagnosticsText.section("CLEANUP", listOf(cleanupLine)),
+                        DiagnosticsText.section("INSERT", insertion.details.lines()),
                     ),
                     soundLines,
                 ),
@@ -925,7 +827,7 @@ class BubbleService : AccessibilityService() {
             DictationError.messageFor(DictationError.NO_SPEECH, null),
             null,
             null,
-            attemptDetails(timing, listOf(section("ENGINE", listOf(summary) + dictationDetails.lines()), section("TRANSCRIPT", listOf(why, "raw: ${Visible.mark(raw)}"))), soundLines),
+            DiagnosticsText.attempt(timing, listOf(DiagnosticsText.section("ENGINE", listOf(summary) + dictationDetails.lines()), DiagnosticsText.section("TRANSCRIPT", listOf(why, "raw: ${Visible.mark(raw)}"))), soundLines),
         )
         endQuietly()
     }
@@ -935,12 +837,6 @@ class BubbleService : AccessibilityService() {
         gestures.finish()
         setState(State.IDLE)
         scheduleCheck(0)
-    }
-
-    private fun cleanupReplyLine(cleaned: Result<String>?): String = when {
-        cleaned?.getOrNull()?.let(SpeechGate::isRecordingRemark) == true ->
-            "cleanup: reply was a remark about the recording, nothing inserted"
-        else -> "cleanup: empty reply, nothing inserted"
     }
 
     /**
@@ -962,7 +858,7 @@ class BubbleService : AccessibilityService() {
         runCatching { stopService(Intent(this, DictationService::class.java)) }
         if (active) {
             val timing = DictationTiming(thermal = thermalNow(), stopToInsertMs = stopToInsertMs())
-            recordAttempt("Discarded: $reason", null, null, attemptDetails(timing, listOf(section("TRANSCRIPT", listOf(reason))), soundLines))
+            recordAttempt("Discarded: $reason", null, null, DiagnosticsText.attempt(timing, listOf(DiagnosticsText.section("TRANSCRIPT", listOf(reason))), soundLines))
         }
         gestures.reset()
         setState(State.IDLE)
@@ -974,7 +870,7 @@ class BubbleService : AccessibilityService() {
         releaseRecognizer()
         ownAudio.stop()
         val soundLines = endSound()
-        recordAttempt(message, code, throwable, attemptDetails(DictationTiming(thermal = thermalNow()), listOf(section("ENGINE", dictationDetails.lines())), soundLines))
+        recordAttempt(message, code, throwable, DiagnosticsText.attempt(DictationTiming(thermal = thermalNow()), listOf(DiagnosticsText.section("ENGINE", dictationDetails.lines())), soundLines))
         Log.e(TAG, "Dictation failed: $message (code $code)", throwable)
         session = null
         dictationField = null
