@@ -23,8 +23,12 @@ object SpeechGate {
     /** The words that were spoken. Empty when nothing was said. */
     fun spokenWords(transcript: String): String = TranscriptFilter.clean(transcript)
 
-    /** Claude is called only when there are enough letters to be a sentence. */
-    fun callsClaude(spoken: String): Boolean = spoken.count { it.isLetter() } >= MIN_LETTERS
+    /**
+     * Claude is called only when there are enough letters to be a sentence, not counting filler ("hmm", "um"). A recording
+     * opened by accident often hears only a murmur, and Claude, given "Hmm.", answers it ("I'm not sure.").
+     */
+    fun callsClaude(spoken: String): Boolean =
+        words(spoken).filterNot { it in FILLERS }.sumOf { word -> word.count { it.isLetter() } } >= MIN_LETTERS
 
     /**
      * True when Claude's reply is a remark about the recording ("No speech detected.", "Unclear audio, please try again.")
@@ -68,6 +72,8 @@ object SpeechGate {
         val newShare = back.count { it !in saidSet && !it.all(Char::isDigit) }.toFloat() / back.size
         // A short answer ("What is the abbreviation for Italy?" → "IT"): no longer than what was said, almost none of it said.
         if (said.size >= SHORT_ANSWER_MIN_SAID && back.size <= said.size && newShare >= SHORT_ANSWER_NEW_SHARE) return true
+        // A few words heard, and a reply that starts like a chat reply with none of them in it ("Okay" → "I'm not sure.").
+        if (said.size < SHORT_ANSWER_MIN_SAID && back.size >= 2 && newShare >= 1f && CHAT_REPLY_START.containsMatchIn(reply.trim())) return true
         if (back.size < 6) return false
         if (talksAboutTheMessage(heard, reply)) return true
         val longer = back.size > said.size * 1.5f + 4f
@@ -108,7 +114,7 @@ object SpeechGate {
     /** Up to this many words, a clean English dictation is typed as heard (see [typesAsHeard]). */
     const val AS_HEARD_MAX_WORDS = 12
 
-    private val FILLERS = setOf("um", "umm", "uh", "uhh", "uhm", "erm", "er", "ah", "hmm", "mm", "mhm")
+    private val FILLERS = setOf("um", "umm", "uh", "uhh", "uhm", "erm", "er", "ah", "hmm", "hmmm", "hm", "mm", "mmm", "mhm")
 
     /** Self-corrections and spoken commands, which cleanup carries out. */
     private val CLEANUP_CUES = Regex(
