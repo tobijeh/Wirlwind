@@ -8,9 +8,8 @@ import android.util.Base64
 import java.io.ByteArrayOutputStream
 
 /**
- * The screenshot Ask Claude sends with an instruction: the one showing in the keyboard's clipboard chip (taken in the last
- * few minutes, newer than the last copy), or a copied image there. Read only when Ask is used, sent only with that request,
- * and never saved. It's scaled down so the long side is at most [MAX_SIDE] pixels, which keeps the text readable and the
+ * The image Ask Claude sends with an instruction: the latest screenshot or copied image ([AskContext]). Read only when Ask
+ * is used, sent only with that request, and never saved. It's scaled down so the long side is at most [MAX_SIDE] pixels, which keeps the text readable and the
  * request small.
  */
 object AskScreenshot {
@@ -44,4 +43,25 @@ object AskScreenshot {
         bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
         Image(Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP), "image/jpeg", bitmap.width, bitmap.height)
     }.getOrNull()
+}
+
+/**
+ * What Ask Claude may refer to besides the text box: the latest copied text and the latest screenshot or copied image,
+ * each from the last [WINDOW_MS]. Both go with every Ask as reference; the prompt tells Claude to use them only when the
+ * instruction mentions them ("the screenshot", "what I copied"). Clips marked sensitive and copies made in password fields
+ * are never in the history, so they're never sent. Pure logic, so it's tested without a phone.
+ */
+object AskContext {
+    const val WINDOW_MS = 15 * 60 * 1000L
+
+    data class Picked(val copied: ClipEntry?, val image: ClipEntry?)
+
+    /** From the clipboard [history] and recent [screenshots]: the newest text, and the newest image of either kind. */
+    fun pick(history: List<ClipEntry>, screenshots: List<ClipEntry>, hidden: Set<String>, now: Long): Picked {
+        fun fresh(e: ClipEntry) = now - e.at in 0..WINDOW_MS
+        val copied = history.filter { it.kind == ClipEntry.Kind.TEXT && !it.text.isNullOrBlank() && fresh(it) }.maxByOrNull { it.at }
+        val images = history.filter { it.kind == ClipEntry.Kind.IMAGE && it.image != null && fresh(it) } +
+            screenshots.filter { it.image != null && it.id !in hidden && fresh(it) }
+        return Picked(copied, images.maxByOrNull { it.at })
+    }
 }

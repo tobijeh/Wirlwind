@@ -419,6 +419,14 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     // --- Clipboard history and page ------------------------------------------------------------------
 
+    /** What Ask may refer to: the latest copied text and the latest screenshot or copied image ([AskContext]). */
+    private fun askContext(): AskContext.Picked {
+        captureClip()
+        val now = System.currentTimeMillis()
+        val shots = ClipScreenshots.recent(this, now - AskContext.WINDOW_MS, limit = 1 + clipStore.hiddenScreenshots.size)
+        return AskContext.pick(clipStore.load(now), shots, clipStore.hiddenScreenshots, now)
+    }
+
     /** A screenshot newer than the last copy, shown in the chip for a few minutes, as a fresh copy would be. */
     private var chipShot: ClipEntry? = null
 
@@ -652,31 +660,13 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         when (state) {
             State.IDLE -> {
                 clearUndo()
-                // The screenshot in the clipboard chip as Ask starts goes with the instruction.
-                askShot = chipImage()
                 asking = true
                 startDictation()
-                if (state != State.RECORDING) {
-                    asking = false
-                    askShot = null
-                }
+                if (state != State.RECORDING) asking = false
             }
             State.RECORDING -> stopDictation()
             State.PROCESSING -> Unit
         }
-    }
-
-    /** The screenshot (or copied image) Ask sends: the one the clipboard chip is showing, with when it was taken. */
-    private var askShot: Pair<android.net.Uri, Long>? = null
-
-    /** The image the clipboard chip shows right now, if it shows one: a recent screenshot, or a copied image. */
-    private fun chipImage(): Pair<android.net.Uri, Long>? {
-        val clip = recentClip()
-        val now = System.currentTimeMillis()
-        chipShot?.takeIf { ClipChip.shows(now, it.at, pastedClipAt) && it.at > (clip?.description?.timestamp ?: 0L) }
-            ?.image?.let { return android.net.Uri.parse(it) to chipShot!!.at }
-        if (clip != null && isImage(clip)) return clip.getItemAt(0).uri to clip.description.timestamp
-        return null
     }
 
     override fun onCancelTap() {
@@ -885,23 +875,26 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             return finish(inserted = false, message = getString(R.string.keyboard_ask_too_long))
         }
         val key = fieldKey()
-        val shotSource = askShot
-        askShot = null
+        // The latest copy and screenshot go along for reference; Claude uses them only when the instruction mentions them.
+        val picked = askContext()
+        val copied = picked.copied?.text?.take(EditPrompt.MAX_CHARS)
         job = scope.launch {
             var claude: ClaudeCallTiming? = null
-            val screenshot = shotSource?.let { (uri, _) ->
+            val screenshot = picked.image?.image?.let { where ->
+                val uri = if (picked.image.kind == ClipEntry.Kind.IMAGE) android.net.Uri.fromFile(java.io.File(where)) else android.net.Uri.parse(where)
                 withContext(Dispatchers.IO) { AskScreenshot.load(this@WirlKeyboardService, uri) }
             }
-            askLines += when {
-                shotSource == null -> "screenshot: none"
-                screenshot == null -> "screenshot: couldn't be read, sent without it"
-                else -> "screenshot: sent (${screenshot.width}×${screenshot.height})"
-            }
+            askLines += "reference: " + listOfNotNull(
+                copied?.let { "copied text (${it.length} characters)" },
+                when {
+                    picked.image == null -> null
+                    screenshot == null -> "image couldn't be read"
+                    else -> "${if (picked.image.kind == ClipEntry.Kind.SCREENSHOT) "screenshot" else "copied image"} (${screenshot.width}×${screenshot.height})"
+                },
+            ).ifEmpty { listOf("none") }.joinToString(", ")
             val reply = runCatching {
-                ClaudeClient.edit(this@WirlKeyboardService, instruction, span.text, span.part, screenshot) { claude = it }
+                ClaudeClient.edit(this@WirlKeyboardService, instruction, span.text, span.part, screenshot, copied) { claude = it }
             }
-            // Used: the chip lets go of the screenshot, as after a paste, so the next Ask doesn't send it again.
-            if (screenshot != null && reply.isSuccess) pastedClipAt = shotSource.second
             // Discarded while Claude was working (keyboard closed, moved to another field): change nothing.
             ensureActive()
             val failure = reply.exceptionOrNull()
@@ -984,7 +977,6 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         }
         state = State.IDLE
         asking = false
-        askShot = null
         view?.setWirlState(BubbleView.State.IDLE)
         refreshStrip()
     }
