@@ -84,6 +84,8 @@ class AutocorrectTest {
         val partial = speller.suggest("tomor")
         assertNull(partial.correction.takeIf { it != "tomorrow" })
         assertTrue(partial.words.toString(), "tomorrow" in partial.words)
+        assertFalse(partial.words.toString(), "tumor" in partial.words)
+        assertFalse(typo.words.toString(), typo.words.any { it.length > 4 })
         val known = speller.suggest("thank")
         assertEquals("thank", known.words.first())
         assertTrue(known.words.size <= 3)

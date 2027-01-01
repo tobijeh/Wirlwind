@@ -192,9 +192,15 @@ class Speller(
         val out = LinkedHashSet<String>()
         if (correction != null) out += correction
         else if (isKnown(lower)) out += typed
-        val close = if (correction != null || !isKnown(lower)) ranked(lower, deep = false).map { it.first }.take(3) else emptyList()
         val fromDictionary = extra.filter { it.startsWith(lower) && it != lower }.take(2)
-        for (w in fromDictionary + words.completions(lower, 6) + close) {
+        // After a typo, other near misses come next; while a word is still being typed, the words it may become.
+        val candidates = if (correction != null) {
+            ranked(lower, deep = false).map { it.first }.take(4) + fromDictionary + words.completions(lower, 4)
+        } else {
+            val completions = fromDictionary + words.completions(lower, 6)
+            completions + if (completions.size < 3 && !isKnown(lower)) ranked(lower, deep = false).filter { it.second <= 0.6 }.map { it.first } else emptyList()
+        }
+        for (w in candidates) {
             if (out.size >= 3) break
             if (w in BLOCKED || w == lower) continue
             out += matchCase(typed, pronounI(w) ?: w)
