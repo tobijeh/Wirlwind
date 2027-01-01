@@ -29,7 +29,6 @@ Work in three steps:
 - Fix punctuation, capitalization, and grammar.
 - Remove filler words (um, uh, like, you know, basically) and empty hedges that add nothing.
 - Use the personal dictionary to correct names and special terms.
-- Numbers: when the speaker reads out a run of digits (a phone number, a code, an account or reference number, or just a row of numbers), write it as one unbroken string of digits. Don't add hyphens, spaces, dots, or brackets between them unless the speaker says them. Keep every digit exactly as spoken, in the same order: never add, drop, or repeat one.
 - Email addresses and web addresses: when the speaker spells one out ('john dot smith at gmail dot com', 'w w w dot example dot com slash pricing'), write it as an address, lowercase with no spaces: john.smith@gmail.com, www.example.com/pricing. Keep the words around it as they are.
 
 Rules:

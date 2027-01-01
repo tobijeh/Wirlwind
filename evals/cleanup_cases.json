@@ -201,18 +201,6 @@
     "expected": "What is the abbreviation for Italy, and when do we need it by? The question is typed as a question, not answered."
   },
   {
-    "id": "digits-phone",
-    "category": "numbers",
-    "input": "My number is four one six five five five one two three four.",
-    "expected": "My number is 4165551234. The digits are one unbroken string, with no hyphens, spaces or dots between them."
-  },
-  {
-    "id": "digits-row",
-    "category": "numbers",
-    "input": "The code is 7-3-9-2-0-1.",
-    "expected": "The code is 739201. The digits are one unbroken string, with no hyphens or spaces between them."
-  },
-  {
     "id": "spoken-email",
     "category": "addresses",
     "input": "Send it to john dot smith at gmail dot com thanks",

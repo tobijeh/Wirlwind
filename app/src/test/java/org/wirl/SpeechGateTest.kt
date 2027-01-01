@@ -109,13 +109,6 @@ class SpeechGateTest {
         assertTrue(SpeechGate.typesAsHeard("Sounds good, see you at six.", dictionaryHit = false))
     }
 
-    @Test fun digitsSplitByHyphensGoToCleanup() {
-        // Whisper writes a spoken row of numbers like a phone number; cleanup writes it as one string.
-        assertFalse(SpeechGate.typesAsHeard("My number is 416-555-1234.", dictionaryHit = false))
-        assertFalse(SpeechGate.typesAsHeard("The code is 7 - 3 - 9.", dictionaryHit = false))
-        assertTrue(SpeechGate.typesAsHeard("My number is 4165551234.", dictionaryHit = false))
-    }
-
     @Test fun spokenAddressesGoToCleanup() {
         assertFalse(SpeechGate.typesAsHeard("Email john dot smith at gmail dot com.", dictionaryHit = false))
         assertFalse(SpeechGate.typesAsHeard("Send it to john at gmail.com.", dictionaryHit = false))

@@ -14,6 +14,14 @@ sealed interface DictationOutcome {
 
     /** [reason] is set only when cleanup was on and failed. */
     data class Raw(override val text: String, val reason: String?) : DictationOutcome
+
+    /** The same outcome with other text. */
+    fun withText(text: String): DictationOutcome = when (this) {
+        is Cleaned -> copy(text = text)
+        is Spoken -> copy(text = text)
+        is AsHeard -> copy(text = text)
+        is Raw -> copy(text = text)
+    }
 }
 
 object DictationDecision {
