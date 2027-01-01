@@ -41,8 +41,18 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         fun onClipTap()
         /** The ?123 / ABC key was long-pressed: open Wirl's settings. */
         fun onSettingsTap()
-        /** The clipboard button was tapped: paste what's on the clipboard, however long ago it was copied. */
+        /** The clipboard button (or ABC on the clipboard page) was tapped: open or close the clipboard page. */
         fun onClipboardTap()
+        /** A card on the clipboard page was tapped: paste it. */
+        fun onClipItemTap(entry: ClipEntry) = Unit
+        /** Pin or unpin a card (from its long-press actions). */
+        fun onClipItemPin(entry: ClipEntry, pinned: Boolean) = Unit
+        /** Delete a card (from its long-press actions). */
+        fun onClipItemDelete(entry: ClipEntry) = Unit
+        /** The clipboard page's "Allow" for showing recent screenshots. */
+        fun onClipAllowScreenshots() = Unit
+        /** A small picture for an image card, delivered on the main thread (null if it can't be read). */
+        fun clipThumbnail(entry: ClipEntry, done: (android.graphics.Bitmap?) -> Unit) = done(null)
         /** The Ask pill was tapped (or let go after a hold): speak an instruction for Claude about the text, or send it. */
         fun onAskTap()
         /** The undo button was tapped: take back Wirl's last change (dictated text, or Claude's edit). */
@@ -101,6 +111,10 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     internal val emojiPage = LinearLayout(context)
     private val emojiGrid = RecyclerView(context)
     internal val emojiTabs = LinearLayout(context)
+    /** The clipboard page: copies and screenshots from the last hour, and pinned items. */
+    internal val clipPage = LinearLayout(context)
+    internal val clipGrid = RecyclerView(context)
+    internal val clipBar = LinearLayout(context)
     private val handler = Handler(Looper.getMainLooper())
     private var repeating: Runnable? = null
 
@@ -112,6 +126,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         set(value) {
             field = value
             emojiPage.layoutParams = emojiPage.layoutParams?.apply { height = dp(keysAreaDp(value)) }
+            clipPage.layoutParams = clipPage.layoutParams?.apply { height = dp(keysAreaDp(value)) }
         }
 
     init {
@@ -133,6 +148,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         buildEmojiPage()
         emojiPage.visibility = GONE
         addView(emojiPage, LayoutParams(LayoutParams.MATCH_PARENT, dp(keysAreaDp(keyHeightDp))))
+        buildClipPage()
+        clipPage.visibility = GONE
+        addView(clipPage, LayoutParams(LayoutParams.MATCH_PARENT, dp(keysAreaDp(keyHeightDp))))
     }
 
     /** The strip above the keys, as thin as Gboard's: the status line (with the dictation language), and the Wirl button on the right. */
@@ -149,7 +167,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(8f), 0, dp(8f), 0)
         }
-        stripIcon(clipboardButton, R.drawable.ic_keyboard_clipboard, R.string.keyboard_paste_clipboard) { listener.onClipboardTap() }
+        stripIcon(clipboardButton, R.drawable.ic_keyboard_clipboard, R.string.keyboard_clipboard_open) { listener.onClipboardTap() }
         strip.addView(clipboardButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
         stripIcon(cancelButton, R.drawable.ic_keyboard_close, R.string.keyboard_cancel) { listener.onCancelTap() }
         // ✕ is a small grey disc, so it reads as a button at a glance.
@@ -327,6 +345,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         enterAction = enter
         stopRepeat()
         emojiPage.visibility = GONE
+        clipPage.visibility = GONE
+        showClipboardOpen(false)
         keys.visibility = VISIBLE
         keys.removeAllViews()
         for (row in rows) {
@@ -606,6 +626,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     fun showEmoji(recent: List<String>) {
         stopRepeat()
         keys.visibility = GONE
+        clipPage.visibility = GONE
+        showClipboardOpen(false)
         emojiPage.visibility = VISIBLE
         emojiTabs.removeAllViews()
         emojiTabs.gravity = Gravity.CENTER_VERTICAL
@@ -679,6 +701,279 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         }
 
         override fun getItemCount(): Int = list.size
+    }
+
+    // --- Clipboard page -------------------------------------------------------------------------
+
+    private fun buildClipPage() {
+        clipPage.orientation = VERTICAL
+        clipGrid.clipToPadding = false
+        clipGrid.setPadding(dp(2f), dp(4f), dp(2f), dp(4f))
+        clipPage.addView(clipGrid, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        clipBar.orientation = HORIZONTAL
+        clipBar.gravity = Gravity.CENTER_VERTICAL
+        clipBar.setPadding(dp(4f), 0, dp(4f), 0)
+        clipPage.addView(clipBar, LayoutParams(LayoutParams.MATCH_PARENT, dp(KeyboardHeight.DEFAULT_DP + 6f)))
+        // Same bar as the emoji page: ABC on the left, the page's name, delete on the right.
+        clipBar.addView(
+            TextView(context).apply {
+                text = context.getString(R.string.keyboard_abc)
+                gravity = Gravity.CENTER
+                setTextColor(color(R.color.keyboard_key_text))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                background = keyBackground(true)
+                contentDescription = context.getString(R.string.keyboard_back_to_letters)
+                setOnClickListener { tap(it); listener.onClipboardTap() }
+            },
+            LayoutParams(0, dp(36f), 1.4f).apply { marginEnd = dp(4f) },
+        )
+        clipBar.addView(
+            LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10f), 0, 0, 0)
+                addView(ImageView(context).apply {
+                    setImageResource(R.drawable.ic_keyboard_clipboard)
+                    imageTintList = ColorStateList.valueOf(color(R.color.settings_accent))
+                }, LayoutParams(dp(20f), dp(20f)))
+                addView(TextView(context).apply {
+                    text = context.getString(R.string.keyboard_clipboard_title)
+                    setTextColor(color(R.color.keyboard_key_text))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setPadding(dp(8f), 0, 0, 0)
+                })
+            },
+            LayoutParams(0, LayoutParams.MATCH_PARENT, 6.2f),
+        )
+        clipBar.addView(
+            ImageView(context).apply {
+                setImageResource(R.drawable.ic_keyboard_delete)
+                imageTintList = ColorStateList.valueOf(color(R.color.keyboard_key_text))
+                alpha = ICON_ALPHA
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
+                contentDescription = context.getString(R.string.keyboard_delete)
+                setOnClickListener { tap(it); listener.onKey(KeyAction.Delete) }
+            },
+            LayoutParams(0, dp(36f), 1.4f),
+        )
+    }
+
+    /** The clipboard button is accent-tinted while its page is open, like the open emoji tab. */
+    private fun showClipboardOpen(open: Boolean) {
+        clipboardButton.imageTintList = ColorStateList.valueOf(color(if (open) R.color.settings_accent else R.color.keyboard_key_text))
+    }
+
+    /** The card whose Pin / Delete actions are showing (after a long press), if any. */
+    private var clipActionsFor: String? = null
+
+    /**
+     * Shows the clipboard page in place of the keys: the last copies and screenshots, newest first, then pinned items. When
+     * screenshots can't be read yet, a card offers to allow them ([screenshotsAllowed]).
+     */
+    fun showClipboard(page: ClipHistory.Page, screenshotsAllowed: Boolean) {
+        stopRepeat()
+        hidePreview()
+        keys.visibility = GONE
+        emojiPage.visibility = GONE
+        clipPage.visibility = VISIBLE
+        showClipboardOpen(true)
+        clipActionsFor = null
+        val rows = mutableListOf<ClipRow>()
+        if (page.isEmpty) rows += ClipRow.Note(context.getString(R.string.keyboard_clipboard_empty))
+        page.recent.forEach { rows += ClipRow.Card(it) }
+        if (!screenshotsAllowed) rows += ClipRow.Allow
+        if (page.pinned.isNotEmpty()) {
+            rows += ClipRow.Header(context.getString(R.string.keyboard_clipboard_pinned))
+            page.pinned.forEach { rows += ClipRow.Card(it) }
+        }
+        val layout = GridLayoutManager(context, 2)
+        layout.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int = if (rows[position] is ClipRow.Card) 1 else 2
+        }
+        clipGrid.layoutManager = layout
+        clipGrid.adapter = ClipAdapter(rows)
+    }
+
+    internal sealed interface ClipRow {
+        data class Header(val text: String) : ClipRow
+        data class Note(val text: String) : ClipRow
+        data class Card(val entry: ClipEntry) : ClipRow
+        data object Allow : ClipRow
+    }
+
+    private inner class ClipAdapter(val rows: List<ClipRow>) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        override fun getItemViewType(position: Int): Int = when (rows[position]) {
+            is ClipRow.Header -> 0
+            is ClipRow.Note -> 1
+            is ClipRow.Card -> 2
+            ClipRow.Allow -> 3
+        }
+
+        override fun getItemCount(): Int = rows.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            val view: View = when (viewType) {
+                0 -> TextView(parent.context).apply {
+                    setTextColor(color(R.color.settings_text_secondary))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    isAllCaps = true
+                    letterSpacing = 0.06f
+                    setPadding(dp(8f), dp(8f), dp(8f), dp(4f))
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+                1 -> TextView(parent.context).apply {
+                    setTextColor(color(R.color.settings_text_secondary))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    setPadding(dp(8f), dp(6f), dp(8f), dp(10f))
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+                3 -> allowCard(parent)
+                else -> FrameLayout(parent.context).apply {
+                    layoutParams = ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(CLIP_CARD_DP)).apply {
+                        setMargins(dp(3f), dp(3f), dp(3f), dp(3f))
+                    }
+                }
+            }
+            return object : RecyclerView.ViewHolder(view) {}
+        }
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            when (val row = rows[position]) {
+                is ClipRow.Header -> (holder.itemView as TextView).text = row.text
+                is ClipRow.Note -> (holder.itemView as TextView).text = row.text
+                is ClipRow.Card -> bindCard(holder.itemView as FrameLayout, row.entry) { notifyItemChanged(holder.bindingAdapterPosition) }
+                ClipRow.Allow -> Unit
+            }
+        }
+
+        private fun allowCard(parent: ViewGroup): View = LinearLayout(parent.context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(R.color.keyboard_key, 12f)
+            setPadding(dp(12f), dp(8f), dp(8f), dp(8f))
+            layoutParams = ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(dp(3f), dp(6f), dp(3f), dp(3f))
+            }
+            addView(TextView(context).apply {
+                text = context.getString(R.string.keyboard_clipboard_screenshots_off)
+                setTextColor(color(R.color.settings_text_secondary))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(TextView(context).apply {
+                text = context.getString(R.string.keyboard_clipboard_allow)
+                gravity = Gravity.CENTER
+                setTextColor(color(R.color.white))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                background = rounded(R.color.bubble_fill, 16f)
+                setPadding(dp(14f), 0, dp(14f), 0)
+                setOnClickListener { tap(it); listener.onClipAllowScreenshots() }
+            }, LayoutParams(LayoutParams.WRAP_CONTENT, dp(32f)).apply { marginStart = dp(8f) })
+        }
+
+        private fun bindCard(card: FrameLayout, entry: ClipEntry, refresh: () -> Unit) {
+            card.removeAllViews()
+            card.background = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_pressed), rounded(R.color.keyboard_key_pressed, 12f))
+                addState(intArrayOf(), rounded(R.color.keyboard_key, 12f))
+            }
+            // Pictures are clipped to the card's rounded corners.
+            card.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) =
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(12f).toFloat())
+            }
+            card.clipToOutline = true
+            val describe = when (entry.kind) {
+                ClipEntry.Kind.TEXT -> entry.text.orEmpty()
+                ClipEntry.Kind.IMAGE -> context.getString(R.string.keyboard_clip_image)
+                ClipEntry.Kind.SCREENSHOT -> context.getString(R.string.keyboard_clip_screenshot)
+            }
+            card.contentDescription = describe
+            if (entry.kind == ClipEntry.Kind.TEXT) {
+                card.addView(TextView(context).apply {
+                    text = ClipHistory.preview(entry.text.orEmpty())
+                    setTextColor(color(R.color.keyboard_key_text))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    maxLines = 4
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
+                }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            } else {
+                val picture = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+                card.addView(picture, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                listener.clipThumbnail(entry) { bitmap -> if (bitmap != null && card.contentDescription == describe) picture.setImageBitmap(bitmap) }
+                if (entry.kind == ClipEntry.Kind.SCREENSHOT) {
+                    card.addView(TextView(context).apply {
+                        text = context.getString(R.string.keyboard_clip_screenshot)
+                        setTextColor(color(R.color.white))
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                        background = rounded(R.color.keyboard_scrim, 8f)
+                        setPadding(dp(6f), dp(2f), dp(6f), dp(2f))
+                    }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
+                        setMargins(dp(6f), 0, 0, dp(6f))
+                    })
+                }
+            }
+            if (entry.pinned) {
+                card.addView(ImageView(context).apply {
+                    setImageResource(R.drawable.ic_keyboard_pin)
+                    imageTintList = ColorStateList.valueOf(color(R.color.settings_accent))
+                    contentDescription = context.getString(R.string.keyboard_clip_pinned)
+                }, FrameLayout.LayoutParams(dp(16f), dp(16f), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(6f), dp(6f), 0) })
+            }
+            if (clipActionsFor == entry.id) {
+                // After a long press: Pin (or Unpin) and Delete over the card, as big as half the card each.
+                card.addView(LinearLayout(context).apply {
+                    orientation = HORIZONTAL
+                    background = rounded(R.color.keyboard_scrim, 12f)
+                    addView(clipAction(if (entry.pinned) R.string.keyboard_clip_unpin else R.string.keyboard_clip_pin, R.drawable.ic_keyboard_pin) {
+                        clipActionsFor = null
+                        listener.onClipItemPin(entry, !entry.pinned)
+                    }, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+                    addView(clipAction(R.string.keyboard_clip_delete, R.drawable.ic_keyboard_trash) {
+                        clipActionsFor = null
+                        listener.onClipItemDelete(entry)
+                    }, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+                }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            }
+            card.setOnClickListener {
+                tap(it)
+                if (clipActionsFor != null) {
+                    clipActionsFor = null
+                    clipGrid.adapter?.notifyDataSetChanged()
+                } else {
+                    listener.onClipItemTap(entry)
+                }
+            }
+            card.setOnLongClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                clipActionsFor = entry.id
+                clipGrid.adapter?.notifyDataSetChanged()
+                true
+            }
+        }
+
+        private fun clipAction(label: Int, icon: Int, onTap: () -> Unit): View = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER
+            contentDescription = context.getString(label)
+            addView(ImageView(context).apply {
+                setImageResource(icon)
+                imageTintList = ColorStateList.valueOf(color(R.color.white))
+            }, LayoutParams(dp(22f), dp(22f)))
+            addView(TextView(context).apply {
+                text = context.getString(label)
+                setTextColor(color(R.color.white))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(0, dp(4f), 0, 0)
+            })
+            background = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_pressed), rounded(R.color.keyboard_key_pressed, 12f))
+            }
+            setOnClickListener { tap(it); onTap() }
+        }
     }
 
     // --- The Wirl button --------------------------------------------------------------------------
@@ -902,6 +1197,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
         /** How much the listening pill swells at the top of each breath. */
         const val PULSE_SWELL = 0.05f
+
+        /** How tall a card on the clipboard page is. */
+        const val CLIP_CARD_DP = 84f
 
         /** The space drawn around each key. It still belongs to the key, so taps in it count. */
         const val KEY_GAP_DP = 3f

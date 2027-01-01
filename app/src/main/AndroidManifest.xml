@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Pairing scans a QR code. Dictionary sync talks to the computer on the local network. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- The Wirl keyboard's clipboard page shows screenshots from the last hour. Nothing is uploaded. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-feature
         android:name="android.hardware.camera.any"
         android:required="false" />
@@ -153,5 +156,15 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
         </service>
+        <!-- Hands a copied image or a screenshot to the app being typed in, from the Wirl keyboard's clipboard page. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.clips"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/clip_paths" />
+        </provider>
     </application>
 </manifest>
