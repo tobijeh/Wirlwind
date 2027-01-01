@@ -174,7 +174,7 @@
     "id": "multiline-steps",
     "category": "line-breaks",
     "input": "Here are the steps new line first open the app new line second tap save",
-    "expected": "'Here are the steps:' then 'First, open the app.' then 'Second, tap save.' Each step is on its own line, so there are line breaks between them."
+    "expected": "'Here are the steps:' then the two steps, open the app and tap save, each on its own line (as 'First, …' and 'Second, …' lines or as a numbered list), so there are line breaks between them."
   },
   {
     "id": "noise-only-empty",

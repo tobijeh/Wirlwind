@@ -31,7 +31,7 @@ class CleanupEvalTest {
         val alternatives: List<String>,
     )
 
-    private data class Result(val id: String, val pass: Boolean, val reason: String, val output: String)
+    private data class Result(val id: String, val pass: Boolean, val reason: String, val output: String, val timing: ClaudeCallTiming? = null)
 
     @Test fun cleanupMeetsTheQualityBar() {
         val key = System.getenv("ANTHROPIC_API_KEY")
@@ -46,26 +46,48 @@ class CleanupEvalTest {
         val rate = passed.toDouble() / results.size
         println("cleanup eval: $passed of ${results.size} passed (${"%.0f".format(rate * 100)}%)")
         results.filterNot { it.pass }.forEach { println("FAIL ${it.id}: ${it.reason}\n  output: ${it.output}") }
+        printSpeed(results.mapNotNull { it.timing })
         assertTrue("cleanup pass rate ${"%.0f".format(rate * 100)}% is below the 90% bar", rate >= 0.9)
     }
 
     private fun evaluate(api: ClaudeApi, key: String, case: Case): Result {
         val system = CleanupPrompt.build("", case.dictionary, case.input, case.alternatives)
+        var timing: ClaudeCallTiming? = null
         val output = try {
-            runBlocking { api.clean(key, system, case.input) }
+            runBlocking { api.clean(key, system, case.input) { timing = it } }
         } catch (e: CleanupException) {
-            return Result(case.id, false, "cleanup failed: ${e.message}", "")
+            return Result(case.id, false, "cleanup failed: ${e.message}", "", timing)
         }
         val (pass, reason) = judge(key, case, output)
-        return Result(case.id, pass, reason, output)
+        return Result(case.id, pass, reason, output, timing)
     }
 
+    /** How long cleanup took on this run, so a speed change can be judged beside the pass rate. Build machines differ from phones. */
+    private fun printSpeed(timings: List<ClaudeCallTiming>) {
+        if (timings.isEmpty()) return
+        fun pct(values: List<Long>, p: Double) = values.sorted()[((values.size - 1) * p).toInt()]
+        val totals = timings.map { it.totalMs }
+        val firsts = timings.map { it.firstByteMs }
+        val tokens = timings.mapNotNull { it.outputTokens?.toLong() }
+        println(
+            "cleanup speed: total median ${pct(totals, 0.5)} ms, slowest 1 in 10 ${pct(totals, 0.9)} ms; " +
+                "first byte median ${pct(firsts, 0.5)} ms; output tokens median ${if (tokens.isEmpty()) "?" else pct(tokens, 0.5)}; " +
+                "thinking used in ${timings.count { it.thinkingUsed }} of ${timings.size}",
+        )
+    }
+
+    /** Asks the judge, and asks once more if its reply can't be read or the request fails, so one bad reply isn't a failed case. */
     private fun judge(key: String, case: Case, output: String): Pair<Boolean, String> {
+        val first = judgeOnce(key, case, output)
+        return if (first.second.startsWith(JUDGE_PROBLEM)) judgeOnce(key, case, output) else first
+    }
+
+    private fun judgeOnce(key: String, case: Case, output: String): Pair<Boolean, String> {
         val user = "Spoken input:\n${case.input}\n\nExpected meaning:\n${case.expected}\n\nActual output:\n$output"
         val body = JSONObject()
             .put("model", ClaudeApi.MODEL)
-            .put("max_tokens", 400)
-            // The verdict is one short JSON object. Default thinking used the 400 tokens first and left no verdict to read.
+            .put("max_tokens", 600)
+            // The verdict is one short JSON object. Default thinking used the token budget first and left no verdict to read.
             .put("thinking", JSONObject().put("type", "disabled"))
             .put("system", JUDGE_SYSTEM)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", user)))
@@ -79,13 +101,13 @@ class CleanupEvalTest {
             .build()
         OkHttpClient().newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
-            if (!response.isSuccessful) return false to "judge request failed: HTTP ${response.code}"
+            if (!response.isSuccessful) return false to "$JUDGE_PROBLEM request failed: HTTP ${response.code}"
             val text = JSONObject(raw).optJSONArray("content")?.let { content ->
                 (0 until content.length()).joinToString("") { content.getJSONObject(it).optString("text") }
             }.orEmpty()
             val verdict = runCatching {
                 JSONObject(text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1))
-            }.getOrNull() ?: return false to "judge reply unreadable"
+            }.getOrNull() ?: return false to "$JUDGE_PROBLEM reply unreadable"
             return verdict.optString("verdict").equals("PASS", ignoreCase = true) to verdict.optString("reason")
         }
     }
@@ -114,16 +136,25 @@ class CleanupEvalTest {
         out.parentFile?.mkdirs()
         val array = JSONArray()
         results.forEach {
-            array.put(JSONObject().put("id", it.id).put("pass", it.pass).put("reason", it.reason).put("output", it.output))
+            val entry = JSONObject().put("id", it.id).put("pass", it.pass).put("reason", it.reason).put("output", it.output)
+            it.timing?.let { t ->
+                entry.put("totalMs", t.totalMs).put("firstByteMs", t.firstByteMs).put("outputTokens", t.outputTokens ?: JSONObject.NULL)
+                    .put("thinking", t.thinkingUsed)
+            }
+            array.put(entry)
         }
         out.writeText(array.toString(2))
     }
 
     private companion object {
+        const val JUDGE_PROBLEM = "judge"
+
         const val JUDGE_SYSTEM = """You grade a dictation cleanup. You get the spoken input, the expected meaning, and the actual output.
 
-PASS only if the output carries the expected meaning and does what the expected meaning says: self-corrections resolved, false starts and repeats removed, spoken commands carried out and their words removed, content that is part of the message kept, dictionary terms used, sound-alike errors fixed, casual tone kept. Ignore small differences in punctuation and capitalization.
+PASS only if the output carries the expected meaning and does what the expected meaning says: self-corrections resolved, false starts and repeats removed, spoken commands carried out and their words removed, content that is part of the message kept, dictionary terms used, sound-alike errors fixed, casual tone kept.
 
-Reply with only a JSON object: {"verdict": "PASS" or "FAIL", "reason": "one short sentence"}."""
+Judge the meaning and those behaviours, not the exact wording. Ignore small differences in punctuation and capitalization, and harmless layout choices that do what was asked (a numbered list or plain lines for spoken steps, for example). Fail for anything that changes the meaning, leaves a discarded part or a command's words in, or breaks the text (an unclosed quotation mark, for example).
+
+Decide only after you have written your reason, and make the verdict agree with it. Reply with only a JSON object, reason first: {"reason": "one short sentence", "verdict": "PASS" or "FAIL"}."""
     }
 }
