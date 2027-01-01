@@ -355,6 +355,14 @@ class MainActivity : AppCompatActivity() {
             prefs.keyboardKeyDp = value.toInt()
             showKeyHeightPreview(value.toInt())
         }
+        val languageBoxes = mapOf(KeyboardLanguage.ENGLISH to binding.keyboardLanguageEnglish, KeyboardLanguage.HEBREW to binding.keyboardLanguageHebrew)
+        languageBoxes.forEach { (language, box) ->
+            box.setOnCheckedChangeListener { _, _ ->
+                val on = languageBoxes.filterValues { it.isChecked }.keys
+                // One language always stays on: unticking the last one puts its tick back.
+                if (on.isEmpty()) box.isChecked = true else prefs.keyboardLanguages = on
+            }
+        }
         binding.keyboardAutocorrect.isChecked = prefs.keyboardAutocorrect
         binding.keyboardAutocorrect.setOnCheckedChangeListener { _, on -> prefs.keyboardAutocorrect = on }
         binding.keyboardForgetWords.setOnClickListener {
@@ -397,6 +405,8 @@ class MainActivity : AppCompatActivity() {
 
     /** Whether the Wirl keyboard is off, on, or in use, and what its button does next. */
     private fun refreshKeyboardPage() {
+        binding.keyboardLanguageEnglish.isChecked = KeyboardLanguage.ENGLISH in prefs.keyboardLanguages
+        binding.keyboardLanguageHebrew.isChecked = KeyboardLanguage.HEBREW in prefs.keyboardLanguages
         binding.keyboardAutocorrect.isChecked = prefs.keyboardAutocorrect
         val enabled = WirlKeyboardStatus.isEnabled(this)
         val chosen = enabled && WirlKeyboardStatus.isDefault(this)

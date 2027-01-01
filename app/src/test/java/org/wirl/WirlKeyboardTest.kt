@@ -170,4 +170,12 @@ class WirlKeyboardTest {
         assertEquals("Image", ClipChip.label(null, image = true, sensitive = false))
         assertEquals(null, ClipChip.label("   ", image = false, sensitive = false))
     }
+
+    @Test fun theSpaceBarCyclesOnlyTheLanguagesTurnedOn() {
+        val both = setOf(KeyboardLanguage.ENGLISH, KeyboardLanguage.HEBREW)
+        assertEquals(KeyboardLanguage.HEBREW, KeyboardLanguage.next(both, KeyboardLanguage.ENGLISH))
+        assertEquals(KeyboardLanguage.ENGLISH, KeyboardLanguage.next(both, KeyboardLanguage.HEBREW))
+        assertEquals("one language: stays", KeyboardLanguage.ENGLISH, KeyboardLanguage.next(setOf(KeyboardLanguage.ENGLISH), KeyboardLanguage.ENGLISH))
+        assertEquals(KeyboardLanguage.HEBREW, KeyboardLanguage.next(setOf(KeyboardLanguage.HEBREW), KeyboardLanguage.ENGLISH))
+    }
 }

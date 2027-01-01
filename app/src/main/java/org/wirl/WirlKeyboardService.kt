@@ -214,7 +214,11 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             KeyAction.Symbols -> { page = if (page == KeyboardPage.LETTERS) KeyboardPage.SYMBOLS else KeyboardPage.LETTERS; render() }
             KeyAction.MoreSymbols -> { page = if (page == KeyboardPage.SYMBOLS) KeyboardPage.MORE_SYMBOLS else KeyboardPage.SYMBOLS; render() }
             KeyAction.Language -> {
-                prefs.keyboardLanguage = if (prefs.keyboardLanguage == KeyboardLanguage.ENGLISH) KeyboardLanguage.HEBREW else KeyboardLanguage.ENGLISH
+                val next = KeyboardLanguage.next(prefs.keyboardLanguages, prefs.keyboardLanguage)
+                if (next == prefs.keyboardLanguage) return
+                prefs.keyboardLanguage = next
+                lastFix = null
+                prepareSpeller()
                 page = KeyboardPage.LETTERS
                 shift.follow(capsMode())
                 render()

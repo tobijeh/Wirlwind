@@ -64,7 +64,22 @@ enum class FieldKind {
     }
 }
 
-enum class KeyboardLanguage(val spaceLabel: String) { ENGLISH("English"), HEBREW("עברית") }
+enum class KeyboardLanguage(val spaceLabel: String) {
+    ENGLISH("English"), HEBREW("עברית");
+
+    companion object {
+        /**
+         * The next of the user's keyboard languages after [current] (a hold or sideways swipe on the space bar), in
+         * this list's order. With one language on, it stays.
+         */
+        fun next(enabled: Set<KeyboardLanguage>, current: KeyboardLanguage): KeyboardLanguage {
+            val on = entries.filter { it in enabled }
+            if (on.isEmpty()) return current
+            val i = on.indexOf(current)
+            return if (i < 0) on.first() else on[(i + 1) % on.size]
+        }
+    }
+}
 
 enum class KeyboardPage { LETTERS, SYMBOLS, MORE_SYMBOLS }
 

@@ -97,6 +97,12 @@ class WirlKeyboardViewTest {
         touch(space, MotionEvent.ACTION_MOVE, 100f + 60f * context.resources.displayMetrics.density)
         touch(space, MotionEvent.ACTION_UP, 100f + 60f * context.resources.displayMetrics.density)
         assertEquals(listOf(KeyAction.Text("q"), KeyAction.Space, KeyAction.Language), recorder.keys)
+        // Holding the space bar switches too, and types no space.
+        recorder.keys.clear()
+        touch(space, MotionEvent.ACTION_DOWN, 100f)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(WirlKeyboardView.SPACE_HOLD_MS + 50))
+        touch(space, MotionEvent.ACTION_UP, 100f)
+        assertEquals(listOf(KeyAction.Language), recorder.keys)
     }
 
     private fun touch(v: View, action: Int, x: Float) {
