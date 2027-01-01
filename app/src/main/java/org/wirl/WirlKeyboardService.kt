@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The Wirl keyboard: a basic English and Hebrew keyboard with emoji, and Wirl's dictation on the button in its top
@@ -651,13 +652,31 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         when (state) {
             State.IDLE -> {
                 clearUndo()
+                // The screenshot in the clipboard chip as Ask starts goes with the instruction.
+                askShot = chipImage()
                 asking = true
                 startDictation()
-                if (state != State.RECORDING) asking = false
+                if (state != State.RECORDING) {
+                    asking = false
+                    askShot = null
+                }
             }
             State.RECORDING -> stopDictation()
             State.PROCESSING -> Unit
         }
+    }
+
+    /** The screenshot (or copied image) Ask sends: the one the clipboard chip is showing, with when it was taken. */
+    private var askShot: Pair<android.net.Uri, Long>? = null
+
+    /** The image the clipboard chip shows right now, if it shows one: a recent screenshot, or a copied image. */
+    private fun chipImage(): Pair<android.net.Uri, Long>? {
+        val clip = recentClip()
+        val now = System.currentTimeMillis()
+        chipShot?.takeIf { ClipChip.shows(now, it.at, pastedClipAt) && it.at > (clip?.description?.timestamp ?: 0L) }
+            ?.image?.let { return android.net.Uri.parse(it) to chipShot!!.at }
+        if (clip != null && isImage(clip)) return clip.getItemAt(0).uri to clip.description.timestamp
+        return null
     }
 
     override fun onCancelTap() {
@@ -866,11 +885,23 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             return finish(inserted = false, message = getString(R.string.keyboard_ask_too_long))
         }
         val key = fieldKey()
+        val shotSource = askShot
+        askShot = null
         job = scope.launch {
             var claude: ClaudeCallTiming? = null
-            val reply = runCatching {
-                ClaudeClient.edit(this@WirlKeyboardService, instruction, span.text, span.part) { claude = it }
+            val screenshot = shotSource?.let { (uri, _) ->
+                withContext(Dispatchers.IO) { AskScreenshot.load(this@WirlKeyboardService, uri) }
             }
+            askLines += when {
+                shotSource == null -> "screenshot: none"
+                screenshot == null -> "screenshot: couldn't be read, sent without it"
+                else -> "screenshot: sent (${screenshot.width}×${screenshot.height})"
+            }
+            val reply = runCatching {
+                ClaudeClient.edit(this@WirlKeyboardService, instruction, span.text, span.part, screenshot) { claude = it }
+            }
+            // Used: the chip lets go of the screenshot, as after a paste, so the next Ask doesn't send it again.
+            if (screenshot != null && reply.isSuccess) pastedClipAt = shotSource.second
             // Discarded while Claude was working (keyboard closed, moved to another field): change nothing.
             ensureActive()
             val failure = reply.exceptionOrNull()
@@ -953,6 +984,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         }
         state = State.IDLE
         asking = false
+        askShot = null
         view?.setWirlState(BubbleView.State.IDLE)
         refreshStrip()
     }

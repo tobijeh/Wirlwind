@@ -236,6 +236,24 @@ class ClaudeApiTest {
         assertFalse(content.contains(CleanupPrompt.USER_INTRO))
     }
 
+    @Test fun askClaudeSendsTheScreenshotBeforeTheInstruction() = runBlocking<Unit> {
+        reply(200, textReply("Yes, see you Friday!"))
+        val turn = EditPrompt.userTurn("reply saying yes but Friday", "", part = false, screenshot = true)
+        val shot = AskScreenshot.Image("QUJD", "image/jpeg", 706, 1568)
+        api().edit("sk-test", "EDIT SYSTEM", turn, shot)
+
+        val body = JSONObject(server.takeRequest().body.readUtf8())
+        val content = body.getJSONArray("messages").getJSONObject(0).getJSONArray("content")
+        assertEquals(2, content.length())
+        val image = content.getJSONObject(0)
+        assertEquals("image", image.getString("type"))
+        assertEquals("base64", image.getJSONObject("source").getString("type"))
+        assertEquals("image/jpeg", image.getJSONObject("source").getString("media_type"))
+        assertEquals("QUJD", image.getJSONObject("source").getString("data"))
+        assertEquals("text", content.getJSONObject(1).getString("type"))
+        assertEquals(turn, content.getJSONObject(1).getString("text"))
+    }
+
     @Test fun askClaudeStripsEchoedTagsAndKeepsInnerLineBreaks() = runBlocking<Unit> {
         reply(200, textReply("<text>\\n- eggs\\n- milk\\n</text>"))
         assertEquals("- eggs\n- milk", api().edit("sk-test", "s", "t").trim())
