@@ -27,6 +27,7 @@ class WirlKeyboardViewTest {
         override fun onWirlTap() = Unit
         override fun onWirlSwipe(step: Int) = Unit
         override fun onWirlCancel() = Unit
+        override fun onClipTap() = Unit
         override fun onLanguageKeyLongPress() = Unit
     }
 
@@ -76,5 +77,21 @@ class WirlKeyboardViewTest {
         val language = keyLabeled(view, context.getString(R.string.keyboard_switch_language))
         assertTrue(emoji is android.widget.ImageView)
         assertTrue(language is android.widget.ImageView)
+    }
+
+    @Test fun theBadgeAndClipChipShowAndHide() {
+        val view = WirlKeyboardView(context, Recorder())
+        assertEquals(View.GONE, view.languageBadge.visibility)
+        view.showLanguageBadge("粵")
+        assertEquals(View.VISIBLE, view.languageBadge.visibility)
+        assertEquals("粵", view.languageBadge.text.toString())
+        view.showLanguageBadge(null)
+        assertEquals(View.GONE, view.languageBadge.visibility)
+        assertEquals(View.GONE, view.clipChip.visibility)
+        view.showClip("Meet at 5")
+        assertEquals(View.VISIBLE, view.clipChip.visibility)
+        assertEquals("Meet at 5", view.clipText.text.toString())
+        view.showClip(null)
+        assertEquals(View.GONE, view.clipChip.visibility)
     }
 }

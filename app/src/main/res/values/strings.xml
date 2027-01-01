@@ -356,7 +356,8 @@
     <string name="keyboard_listening_slide">Listening…  ‹ slide to cancel</string>
     <string name="keyboard_height_title">Key height</string>
     <string name="keyboard_height_help">Drag to make the keys shorter or taller. Saved as you go; the keyboard uses it next time it opens.</string>
-    <string name="keyboard_tap_to_dictate_in">Tap to dictate · %1$s</string>
+    <string name="keyboard_paste_clip">Paste what you copied</string>
+    <string name="keyboard_clip_image">Image</string>
     <string name="row_keyboard">Keyboard</string>
     <string name="page_keyboard">Keyboard</string>
     <string name="keyboard_page_intro">Optional. The Wirl keyboard puts the Wirl button above a basic English and Hebrew keyboard with emoji. Use it instead of the bubble if your phone keeps switching accessibility off. If the bubble works for you, you don\'t need it.</string>

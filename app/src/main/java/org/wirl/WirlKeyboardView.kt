@@ -38,6 +38,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         fun onWirlSwipe(step: Int)
         /** The Wirl button slid left while recording: cancel, as on the bubble. */
         fun onWirlCancel()
+        /** The clipboard chip was tapped: paste what was copied. */
+        fun onClipTap()
         /** A long press on 🌐: the system keyboard picker. */
         fun onLanguageKeyLongPress()
     }
@@ -46,6 +48,15 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     private fun color(id: Int) = ContextCompat.getColor(context, id)
 
     val wirlButton = BubbleView(context)
+
+    /** The dictation language on the Wirl button's corner while recording (EN, 粵…), like Gboard's microphone badge. */
+    internal val languageBadge = TextView(context)
+    private val wirlBox = FrameLayout(context)
+
+    /** A recently copied text or image: tap to paste it (Gboard's clipboard chip). Hidden when there's nothing recent. */
+    internal val clipChip = LinearLayout(context)
+    internal val clipThumb = android.widget.ImageView(context)
+    internal val clipText = TextView(context)
     internal val status = TextView(context)
     internal val keys = LinearLayout(context)
     internal val emojiPage = LinearLayout(context)
@@ -92,14 +103,70 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(8f), 0, dp(8f), 0)
         }
+        clipChip.apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8f), dp(4f), dp(10f), dp(4f))
+            background = rounded(R.color.keyboard_key, 14f)
+            contentDescription = context.getString(R.string.keyboard_paste_clip)
+            visibility = GONE
+            setOnClickListener { tap(this); listener.onClipTap() }
+        }
+        clipThumb.apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) =
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(4f).toFloat())
+            }
+            visibility = GONE
+        }
+        clipChip.addView(clipThumb, LayoutParams(dp(24f), dp(24f)).apply { marginEnd = dp(6f) })
+        clipText.apply {
+            setTextColor(color(R.color.keyboard_key_text))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            maxWidth = dp(180f)
+        }
+        clipChip.addView(clipText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        strip.addView(clipChip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         strip.addView(status, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         // On the right, like Gboard's microphone, so sliding it left to cancel has room, as with the bubble.
         val size = dp(BUTTON_DP)
-        strip.addView(wirlButton, LayoutParams(size, size))
+        languageBadge.apply {
+            setTextColor(color(R.color.ink))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(3f), 0, dp(3f), 0)
+            background = rounded(R.color.settings_accent, 3f)
+            visibility = GONE
+        }
+        // The badge sits on the button's top-right corner and slides with it.
+        wirlBox.clipChildren = false
+        wirlBox.addView(wirlButton, FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or Gravity.START))
+        wirlBox.addView(languageBadge, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(13f), Gravity.TOP or Gravity.END))
+        strip.clipChildren = false
+        strip.addView(wirlBox, LayoutParams(size + dp(8f), size + dp(6f)))
         wirlButton.setDiameter(size)
         wirlButton.contentDescription = context.getString(R.string.keyboard_wirl_button)
         wirlButton.setOnTouchListener(WirlButtonTouch())
         return strip
+    }
+
+    /** Shows the language badge with [tag] on the Wirl button, or hides it (null). */
+    fun showLanguageBadge(tag: String?) {
+        languageBadge.text = tag.orEmpty()
+        languageBadge.visibility = if (tag == null) GONE else VISIBLE
+    }
+
+    /** Shows the clipboard chip with [label] (and [thumbnail] for an image), or hides it (null). */
+    fun showClip(label: String?, thumbnail: android.graphics.Bitmap? = null) {
+        clipChip.visibility = if (label == null) GONE else VISIBLE
+        clipText.text = label.orEmpty()
+        clipThumb.setImageBitmap(thumbnail)
+        clipThumb.visibility = if (thumbnail == null) GONE else VISIBLE
     }
 
     /** Shows [rows] of keys in place of whatever was showing. */
@@ -296,13 +363,13 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     if (abs(dx) > dp(8f) || abs(dy) > dp(8f)) moved = true
                     if (recording && !swiped && dx < 0 && abs(dx) > abs(dy)) {
                         // The button follows the finger left; past the threshold it ticks once, like the bubble's track.
-                        v.translationX = maxOf(dx, -dp(KeyboardSlide.CANCEL_DP * 1.5f).toFloat())
+                        wirlBox.translationX = maxOf(dx, -dp(KeyboardSlide.CANCEL_DP * 1.5f).toFloat())
                         val nowArmed = KeyboardSlide.cancels(dx, dy, dp(KeyboardSlide.CANCEL_DP).toFloat())
                         if (nowArmed != armed) {
                             armed = nowArmed
                             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         }
-                    } else if (!swiped && v.translationX == 0f) {
+                    } else if (!swiped && wirlBox.translationX == 0f) {
                         val step = QuickSwitch.stepFor(dx, dy, dp(SWIPE_DP).toFloat())
                         if (step != 0) {
                             swiped = true
@@ -312,7 +379,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    v.animate().scaleX(1f).scaleY(1f).translationX(0f).setDuration(120).start()
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                    wirlBox.animate().translationX(0f).setDuration(120).start()
                     val dx = e.rawX - downX
                     val dy = e.rawY - downY
                     when {
