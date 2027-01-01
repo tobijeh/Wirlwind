@@ -17,6 +17,18 @@ object WhisperAudioContext {
     /** Extra frames past the end of the audio, so the last words are never cut off. */
     const val PADDING = 50
 
+    /** Tokens allowed per second of audio: fast speech is about 4; a loop would run on far past it. */
+    const val TOKENS_PER_SECOND = 8
+
+    /** Tokens allowed for any chunk, however short. */
+    const val MIN_TOKENS = 32
+
+    /** The most text Whisper may write for [samples] samples, so a loop stops instead of running on for seconds. */
+    fun maxTokensFor(samples: Int): Int {
+        val seconds = samples.toDouble() / PauseDetector.SAMPLE_RATE
+        return maxOf(MIN_TOKENS, ceil(seconds * TOKENS_PER_SECOND).toInt() + 16)
+    }
+
     /** The audio context for a chunk of [samples] samples at 16 kHz. */
     fun forSamples(samples: Int): Int {
         val seconds = samples.toDouble() / PauseDetector.SAMPLE_RATE

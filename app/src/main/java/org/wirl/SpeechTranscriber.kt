@@ -7,6 +7,9 @@ import java.io.IOException
 interface SpeechTranscriber : AutoCloseable {
     /** The text for [pcm], or an exception if transcription failed. [prompt] is passed to the model as its initial prompt. */
     fun transcribe(pcm: FloatArray, language: String, prompt: String?): String
+
+    /** A slower second try, used when the first got stuck repeating itself. The same as [transcribe] unless a model has one. */
+    fun transcribeCarefully(pcm: FloatArray, language: String, prompt: String?): String = transcribe(pcm, language, prompt)
 }
 
 /**
@@ -17,7 +20,15 @@ class WhisperTranscriber private constructor(private var handle: Long, private v
     override fun transcribe(pcm: FloatArray, language: String, prompt: String?): String {
         check(handle != 0L) { "The model isn't loaded" }
         val audioCtx = WhisperAudioContext.forSamples(pcm.size)
-        return WhisperNative.nativeTranscribe(handle, pcm, language, prompt, threads, audioCtx)
+        return WhisperNative.nativeTranscribe(handle, pcm, language, prompt, threads, audioCtx, WhisperAudioContext.maxTokensFor(pcm.size))
+            ?: throw IOException("Whisper couldn't transcribe this audio")
+    }
+
+    /** The full 30-second window: slower, but a shortened window is what makes Whisper loop. */
+    @Synchronized
+    override fun transcribeCarefully(pcm: FloatArray, language: String, prompt: String?): String {
+        check(handle != 0L) { "The model isn't loaded" }
+        return WhisperNative.nativeTranscribe(handle, pcm, language, prompt, threads, 0, WhisperAudioContext.maxTokensFor(pcm.size))
             ?: throw IOException("Whisper couldn't transcribe this audio")
     }
 

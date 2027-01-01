@@ -33,6 +33,36 @@ class ChunkPipelineTest {
         onResult = onResult,
     )
 
+    @Test fun aLoopingChunkIsTriedAgainWithTheFullWindowAndWhatsLeftIsCut() {
+        val looping = object : SpeechTranscriber {
+            var careful = 0
+            override fun transcribe(pcm: FloatArray, language: String, prompt: String?) =
+                "So I went home. " + "and then and then ".repeat(8)
+            override fun transcribeCarefully(pcm: FloatArray, language: String, prompt: String?): String {
+                careful++
+                return "So I went home and then slept."
+            }
+            override fun close() = Unit
+        }
+        val pipeline = pipeline(looping)
+        pipeline.submit(FloatArray(10))
+        assertTrue(pipeline.finish(5_000))
+        assertEquals(1, looping.careful)
+        assertEquals("So I went home and then slept.", pipeline.text())
+        assertEquals("repeat loop, retried with the full window", pipeline.results().single().repeatNote)
+
+        // A model with no second try: the loop is still cut to one copy.
+        val plain = object : SpeechTranscriber {
+            override fun transcribe(pcm: FloatArray, language: String, prompt: String?) = "We should meet on Friday, we should meet on Friday."
+            override fun close() = Unit
+        }
+        val second = pipeline(plain)
+        second.submit(FloatArray(10))
+        assertTrue(second.finish(5_000))
+        assertEquals("We should meet on Friday.", second.text())
+        assertNotNull(second.results().single().repeatNote)
+    }
+
     @Test fun chunksAreTranscribedAndAssembledInOrder() {
         val pipeline = pipeline(LengthTranscriber())
         pipeline.submit(FloatArray(10))
