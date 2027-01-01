@@ -59,6 +59,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         fun onUndoTap()
         /** The ✕ was tapped: cancel the recording, or Claude's work, whether Say or Ask. Nothing is typed or changed. */
         fun onCancelTap()
+        /** A word in the suggestion strip was tapped. [asTyped] is true for the word exactly as typed (keep it). */
+        fun onSuggestionTap(word: String, asTyped: Boolean) = Unit
         /** A long press on 🌐: the system keyboard picker. */
         fun onLanguageKeyLongPress()
     }
@@ -107,6 +109,10 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     internal val clipThumb = android.widget.ImageView(context)
     internal val clipText = TextView(context)
     internal val status = TextView(context)
+    /** Word suggestions while typing, in place of the strip's left side (the pills stay). */
+    internal val suggestionBar = LinearLayout(context)
+    /** The strip's left side: clipboard or ✕, undo, the clipboard chip and the status line. */
+    private val stripStart = LinearLayout(context)
     internal val keys = LinearLayout(context)
     internal val emojiPage = LinearLayout(context)
     private val emojiGrid = RecyclerView(context)
@@ -168,7 +174,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             setPadding(dp(8f), 0, dp(8f), 0)
         }
         stripIcon(clipboardButton, R.drawable.ic_keyboard_clipboard, R.string.keyboard_clipboard_open) { listener.onClipboardTap() }
-        strip.addView(clipboardButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
+        stripStart.addView(clipboardButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
         stripIcon(cancelButton, R.drawable.ic_keyboard_close, R.string.keyboard_cancel) { listener.onCancelTap() }
         // ✕ is a small grey disc, so it reads as a button at a glance.
         cancelButton.alpha = 1f
@@ -181,10 +187,10 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             null,
         )
         cancelButton.visibility = GONE
-        strip.addView(cancelButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
+        stripStart.addView(cancelButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
         setClipboardAvailable(false)
         stripIcon(undoButton, R.drawable.ic_keyboard_undo, R.string.keyboard_undo_last) { listener.onUndoTap() }
-        strip.addView(undoButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
+        stripStart.addView(undoButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
         setUndoAvailable(false)
         clipChip.apply {
             orientation = HORIZONTAL
@@ -213,8 +219,15 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             maxWidth = dp(180f)
         }
         clipChip.addView(clipText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        strip.addView(clipChip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        strip.addView(status, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        stripStart.addView(clipChip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        stripStart.addView(status, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        stripStart.orientation = HORIZONTAL
+        stripStart.gravity = Gravity.CENTER_VERTICAL
+        strip.addView(stripStart, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        suggestionBar.orientation = HORIZONTAL
+        suggestionBar.gravity = Gravity.CENTER_VERTICAL
+        suggestionBar.visibility = GONE
+        strip.addView(suggestionBar, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(6f) })
         // On the right, like Gboard's microphone, so sliding it left to cancel has room, as with the bubble.
         val size = dp(BUTTON_DP)
         languageBadge.apply {
@@ -757,6 +770,53 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             },
             LayoutParams(0, dp(36f), 1.4f),
         )
+    }
+
+    /**
+     * Shows word suggestions in the strip while a word is typed, or the usual strip again (null). As on Gboard the best
+     * word is in the middle; when the word will be corrected, the middle one (bold) is the correction and the word as
+     * typed is on the left, in quotes, to keep it.
+     */
+    fun showSuggestions(suggestions: Speller.Suggestions?) {
+        val show = suggestions != null && suggestions.words.isNotEmpty()
+        stripStart.visibility = if (show) GONE else VISIBLE
+        suggestionBar.visibility = if (show) VISIBLE else GONE
+        suggestionBar.removeAllViews()
+        if (!show) return
+        val s = suggestions!!
+        val words = s.words
+        val slots: List<Triple<String, String, Boolean>?> = if (s.correction != null) {
+            listOf(
+                Triple("\u201C${s.typed}\u201D", s.typed, true),
+                Triple(s.correction, s.correction, false),
+                words.drop(1).firstOrNull()?.let { Triple(it, it, false) },
+            )
+        } else {
+            listOf(words.getOrNull(1), words.getOrNull(0), words.getOrNull(2)).map { w -> w?.let { Triple(it, it, it == s.typed) } }
+        }
+        slots.forEachIndexed { i, slot ->
+            if (i > 0) suggestionBar.addView(View(context).apply { setBackgroundColor(color(R.color.keyboard_key_function)) }, LayoutParams(dp(1f), dp(18f)))
+            suggestionBar.addView(
+                TextView(context).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setTextColor(color(R.color.keyboard_key_text))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    if (slot != null) {
+                        text = slot.first
+                        // The word that will go in when the word ends is bold, as on Gboard.
+                        if (i == 1 && s.correction != null) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        contentDescription = if (slot.third && s.correction != null) context.getString(R.string.keyboard_suggestion_keep, slot.second) else slot.second
+                        background = StateListDrawable().apply {
+                            addState(intArrayOf(android.R.attr.state_pressed), rounded(R.color.keyboard_key_pressed, 8f))
+                        }
+                        setOnClickListener { tap(it); listener.onSuggestionTap(slot.second, slot.third) }
+                    }
+                },
+                LayoutParams(0, LayoutParams.MATCH_PARENT, 1f),
+            )
+        }
     }
 
     /** The clipboard button is accent-tinted while its page is open, like the open emoji tab. */

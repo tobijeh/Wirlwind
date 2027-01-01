@@ -387,6 +387,11 @@
     <string name="keyboard_screenshots_needed">Allow photos so your recent screenshots show on the clipboard page.</string>
     <string name="keyboard_screenshots_allow">Allow screenshots</string>
     <string name="keyboard_clipboard_clear">Clear clipboard history</string>
+    <string name="keyboard_autocorrect_toggle">Fix typos as you type</string>
+    <string name="keyboard_autocorrect_help">English only. Fixes obvious typos when you finish a word and suggests words above the keys. Tap Delete right after a fix to undo it, and Wirl won\'t make that fix again.</string>
+    <string name="keyboard_forget_words">Forget learned words</string>
+    <string name="keyboard_words_forgotten">Learned words forgotten</string>
+    <string name="keyboard_suggestion_keep">Keep %1$s as typed</string>
     <string name="keyboard_clipboard_cleared">Clipboard history cleared</string>
     <string name="row_keyboard">Keyboard</string>
     <string name="page_keyboard">Keyboard</string>
