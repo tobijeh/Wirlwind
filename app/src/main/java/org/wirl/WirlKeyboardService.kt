@@ -989,7 +989,10 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         val plainSpan = FieldEdit.target(read.text, read.selStart, read.selEnd)
         // Claude sees bold, italics and underline that are already there as tags, so it keeps them.
         val styledPart = if (read.styled.length == read.text.length) read.styled.subSequence(plainSpan.start, plainSpan.end) else plainSpan.text
-        val span = plainSpan.copy(text = RichText.toTags(styledPart))
+        // Chat apps that format with symbols (WhatsApp's *bold*): Claude sees the symbols as tags and writes tags back,
+        // which go in as the app's symbols. Everywhere else, real styles.
+        val markup = ChatMarkup.forApp(currentInputEditorInfo?.packageName)
+        val span = plainSpan.copy(text = if (markup != null) ChatMarkup.toTags(plainSpan.text, markup) else RichText.toTags(styledPart))
         askLines += "scope: ${if (span.part) "selection (${span.text.length} characters)" else "whole field (${span.text.length} characters)"}"
         if (span.text.length > EditPrompt.MAX_CHARS) {
             record("Ask Claude: text too long", DiagnosticsText.attempt(timing(null), listOf(DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines))
@@ -1057,8 +1060,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
                 return@launch finish(inserted = false, message = getString(R.string.keyboard_ask_field_changed))
             }
             // Tags become real bold, italics and underline; a plain text box just gets the words.
-            val styledReply = RichText.parse(replacement)
-            if (RichText.hasTags(replacement)) askLines += "formatting: bold, italics or underline"
+            val styledReply: CharSequence = if (markup != null) ChatMarkup.fromTags(replacement, markup) else RichText.parse(replacement)
+            if (RichText.hasTags(replacement)) askLines += "formatting: bold, italics or underline" + if (markup != null) " (as the app's symbols)" else ""
             ic.beginBatchEdit()
             ic.setSelection(span.start, span.end)
             ic.commitText(styledReply, 1)
