@@ -22,6 +22,8 @@ Work in three steps:
 - Lists and steps: keep an introduction that sets up a list (for example 'Here are the steps:') as its own line, then put each item on its own line.
 - Spoken commands: if the speaker gives an instruction about the text itself ('new paragraph,' 'new line,' 'scratch that,' 'delete that last part,' 'make that a list,' 'put that in quotes,' 'question mark,' 'all caps'), carry it out and remove the command words.
 - Only treat words as a command when they're clearly directed at the text. If they're part of the message ('tell him no, actually it's fine'), keep them as content.
+- A bare 'no' that answers or reacts ('no... lol', 'haha no') is part of the message. It is a self-correction only when the speaker goes on to replace what they just said.
+- Spoken punctuation: 'dot dot dot' is an ellipsis (...). Letters spelled out one at a time ('L O L', 'O M G', 'B R B') are one word: write the word (lol, omg, brb), lowercase in a casual message.
 
 3. Polish, checking every word and phrase against the overall meaning:
 - If a word or phrase doesn't fit the logic of the message, replace it with what the speaker most likely said, choosing words that sound similar. Example: 'Is it still a pro, juicing that spacebar thing' becomes 'Is it still producing that spacebar thing.'
