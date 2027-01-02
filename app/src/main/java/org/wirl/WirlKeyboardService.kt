@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The Wirl keyboard: a basic English and Hebrew keyboard with emoji, and Wirl's dictation on the button in its top
@@ -116,6 +117,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         captureClip()
         chipShot = ClipScreenshots.recent(this, System.currentTimeMillis() - ClipChip.RECENT_MS, limit = 1)
             .firstOrNull { it.id !in clipStore.hiddenScreenshots }
+        suggestedPhoto = ClipScreenshots.recent(this, System.currentTimeMillis() - AskContext.SUGGEST_MS, limit = 1, photos = true).firstOrNull()
         // Moved to another field while dictating: nothing goes into the new one.
         if (!restarting && state != State.IDLE) discard("moved to another field")
         if (!restarting) clearUndo()
@@ -127,6 +129,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         page = KeyboardPage.LETTERS
         emojiShown = false
         clipPageShown = false
+        attachPageShown = false
         shift.follow(capsMode())
         lastFix = null
         prepareSpeller()
@@ -172,7 +175,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     private fun render() {
         val v = view ?: return
-        if (clipPageShown) {
+        if (attachPageShown) {
+            v.showAttach(recentPhotos(), ClipScreenshots.allowed(this))
+        } else if (clipPageShown) {
             v.showClipboard(clipPage(), ClipScreenshots.allowed(this))
         } else if (emojiShown) {
             v.showEmoji(prefs.recentEmoji)
@@ -383,6 +388,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     /** The clipboard button: opens the clipboard page (or closes it, back to the keys). */
     override fun onClipboardTap() {
         clipPageShown = !clipPageShown
+        attachPageShown = false
         emojiShown = false
         if (clipPageShown) captureClip()
         render()
@@ -417,6 +423,62 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     }
 
     // --- Clipboard history and page ------------------------------------------------------------------
+
+    // --- Photos for Ask (the paperclip) -------------------------------------------------------------
+
+    /** Whether the photos page is showing in place of the keys. */
+    private var attachPageShown = false
+    /** The photo attached to the next Ask, if any. Photos aren't part of the clipboard: only an attached one is sent. */
+    private var attachedPhoto: ClipEntry? = null
+    /** The newest photo already attached, used or removed: it isn't suggested again. */
+    private var photoSeenAt = 0L
+    /** A photo just taken, offered on the strip for one-tap attaching. */
+    private var suggestedPhoto: ClipEntry? = null
+
+    private fun recentPhotos(): List<ClipEntry> =
+        ClipScreenshots.recent(this, System.currentTimeMillis() - ClipHistory.SCREENSHOT_WINDOW_MS, limit = PHOTO_PAGE_COUNT, photos = true)
+
+    override fun onAttachTap() {
+        attachPageShown = !attachPageShown
+        clipPageShown = false
+        emojiShown = false
+        render()
+    }
+
+    override fun onAttachPick(entry: ClipEntry) {
+        attachPhoto(entry)
+        attachPageShown = false
+        render()
+    }
+
+    override fun onAttachChipTap() {
+        val attached = attachedPhoto
+        if (attached != null) {
+            attachedPhoto = null
+            photoSeenAt = maxOf(photoSeenAt, attached.at)
+        } else {
+            suggestedPhoto?.let { attachPhoto(it) }
+        }
+        refreshAttachment()
+    }
+
+    private fun attachPhoto(entry: ClipEntry) {
+        attachedPhoto = entry
+        suggestedPhoto = null
+        photoSeenAt = maxOf(photoSeenAt, entry.at)
+        refreshAttachment()
+    }
+
+    /** The photo chip: the attached photo (✕ removes it), else a photo just taken (tap attaches it). Only while idle. */
+    private fun refreshAttachment() {
+        val v = view ?: return
+        val photo = attachedPhoto ?: suggestedPhoto?.takeIf { AskContext.suggestion(listOf(it), photoSeenAt, System.currentTimeMillis()) != null }
+        if (state != State.IDLE || photo == null) return v.showAttachment(null)
+        val attached = photo == attachedPhoto
+        val label = getString(if (attached) R.string.keyboard_clip_photo else R.string.keyboard_attach_chip)
+        v.showAttachment(label, null, attached)
+        clipThumbnail(photo) { thumb -> if (thumb != null && view?.attachText?.text == label) view?.showAttachment(label, thumb, photo == attachedPhoto) }
+    }
 
     /** A screenshot newer than the last copy, shown in the chip for a few minutes, as a fresh copy would be. */
     private var chipShot: ClipEntry? = null
@@ -493,7 +555,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     private fun shareableImage(entry: ClipEntry): android.net.Uri? = runCatching {
         val file = when (entry.kind) {
             ClipEntry.Kind.IMAGE -> java.io.File(entry.image ?: return null).takeIf { it.exists() } ?: return null
-            ClipEntry.Kind.SCREENSHOT -> {
+            ClipEntry.Kind.SCREENSHOT, ClipEntry.Kind.PHOTO -> {
                 val dir = java.io.File(cacheDir, "paste").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
                 val out = java.io.File(dir, "screenshot-${System.currentTimeMillis()}.${extensionFor(entry.mime)}")
                 contentResolver.openInputStream(android.net.Uri.parse(entry.image))?.use { input -> out.outputStream().use { input.copyTo(it) } } ?: return null
@@ -546,7 +608,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             val bitmap = runCatching {
                 when (entry.kind) {
                     ClipEntry.Kind.IMAGE -> decodeScaled(java.io.File(entry.image ?: return@runCatching null), size)
-                    ClipEntry.Kind.SCREENSHOT ->
+                    ClipEntry.Kind.SCREENSHOT, ClipEntry.Kind.PHOTO ->
                         if (android.os.Build.VERSION.SDK_INT >= 29) contentResolver.loadThumbnail(android.net.Uri.parse(entry.image), android.util.Size(size, size), null)
                         else contentResolver.openInputStream(android.net.Uri.parse(entry.image))?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }) }
                     ClipEntry.Kind.TEXT -> null
@@ -597,6 +659,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         v.setUndoAvailable(undo != null && state == State.IDLE)
         // The clipboard chip shows only while idle, so the status has room while recording.
         if (state != State.IDLE) v.showClip(null) else refreshClip()
+        refreshAttachment()
         // Only messages that need attention (a result like "Raw: cleanup failed", or why dictation can't start). Otherwise
         // the strip stays empty: the button, its pill and its spinner say the rest.
         v.status.text = message ?: if (state == State.IDLE && blocked != null) getString(blocked) else ""
@@ -866,11 +929,34 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             return finish(inserted = false, message = getString(R.string.keyboard_ask_too_long))
         }
         val key = fieldKey()
+        // Everything on the clipboard page goes along for reference; Claude uses it only when the instruction mentions it.
+        captureClip()
+        val now = System.currentTimeMillis()
+        val picked = AskContext.pick(clipPage(), now)
+        val clipboardText = picked.texts.map { EditPrompt.clipboardItem(it.text.orEmpty(), AskContext.age(it.at, now), it.pinned) }
+        val photoEntry = attachedPhoto
         job = scope.launch {
             var claude: ClaudeCallTiming? = null
-            val reply = runCatching {
-                ClaudeClient.edit(this@WirlKeyboardService, instruction, span.text, span.part) { claude = it }
+            val images = withContext(Dispatchers.IO) {
+                picked.images.mapNotNull { entry ->
+                    val where = entry.image ?: return@mapNotNull null
+                    val uri = if (entry.kind == ClipEntry.Kind.IMAGE) android.net.Uri.fromFile(java.io.File(where)) else android.net.Uri.parse(where)
+                    AskScreenshot.load(this@WirlKeyboardService, uri)
+                }
             }
+            val photo = photoEntry?.image?.let { where -> withContext(Dispatchers.IO) { AskScreenshot.load(this@WirlKeyboardService, android.net.Uri.parse(where)) } }
+            askLines += "photo: " + when {
+                photoEntry == null -> "none"
+                photo == null -> "couldn't be read, sent without it"
+                else -> "attached (${photo.width}×${photo.height})"
+            }
+            askLines += "clipboard sent: ${picked.texts.size} copies, ${images.size} of ${picked.images.size} pictures" +
+                images.joinToString("") { " (${it.width}×${it.height})" }
+            val reply = runCatching {
+                ClaudeClient.edit(this@WirlKeyboardService, instruction, span.text, span.part, images, clipboardText, photo) { claude = it }
+            }
+            // The attached photo goes with one Ask, then it's done.
+            if (photoEntry != null && reply.isSuccess && attachedPhoto == photoEntry) attachedPhoto = null
             // Discarded while Claude was working (keyboard closed, moved to another field): change nothing.
             ensureActive()
             val failure = reply.exceptionOrNull()
@@ -987,6 +1073,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     companion object {
         /** How far back to look for the word being typed. */
         private const val WORD_LOOKBACK = 48
+
+        /** How many recent photos the paperclip's page shows. */
+        private const val PHOTO_PAGE_COUNT = 12
 
         /** True while the Wirl keyboard is on screen. The bubble hides then, so there's one Wirl button, not two. */
         @Volatile var showing = false

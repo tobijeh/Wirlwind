@@ -45,8 +45,9 @@ class ClaudeApi(
         apiKey: String,
         systemPrompt: String,
         userTurn: String,
+        images: List<AskScreenshot.Image> = emptyList(),
         onTiming: (ClaudeCallTiming) -> Unit = {},
-    ): String = send(apiKey, editRequestBody(systemPrompt, userTurn), editClient, onTiming) { parseEditResponse(it) }
+    ): String = send(apiKey, editRequestBody(systemPrompt, userTurn, images), editClient, onTiming) { parseEditResponse(it) }
 
     private val editClient: OkHttpClient by lazy {
         client.newBuilder().callTimeout(EDIT_TIMEOUT_S, TimeUnit.SECONDS).readTimeout(EDIT_TIMEOUT_S, TimeUnit.SECONDS).build()
@@ -177,14 +178,32 @@ class ClaudeApi(
             .toString()
 
         /** An Ask Claude request: the same model and thinking as cleanup, more room for the reply. */
-        fun editRequestBody(systemPrompt: String, userTurn: String): String = JSONObject()
-            .put("model", MODEL)
-            .put("max_tokens", EDIT_MAX_TOKENS)
-            .put("thinking", JSONObject().put("type", "adaptive"))
-            .put("output_config", JSONObject().put("effort", "low"))
-            .put("system", systemPrompt)
-            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", userTurn)))
-            .toString()
+        fun editRequestBody(systemPrompt: String, userTurn: String, images: List<AskScreenshot.Image> = emptyList()): String {
+            // With clipboard pictures, they go first, newest first, and the instruction after them, in one user turn.
+            val content: Any = if (images.isEmpty()) {
+                userTurn
+            } else {
+                JSONArray().apply {
+                    images.forEach { image ->
+                        put(
+                            JSONObject().put("type", "image").put(
+                                "source",
+                                JSONObject().put("type", "base64").put("media_type", image.mediaType).put("data", image.base64),
+                            ),
+                        )
+                    }
+                    put(JSONObject().put("type", "text").put("text", userTurn))
+                }
+            }
+            return JSONObject()
+                .put("model", MODEL)
+                .put("max_tokens", EDIT_MAX_TOKENS)
+                .put("thinking", JSONObject().put("type", "adaptive"))
+                .put("output_config", JSONObject().put("effort", "low"))
+                .put("system", systemPrompt)
+                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+                .toString()
+        }
 
         /** An Ask Claude reply's text, without echoed tags. A cut-off reply is refused, never half-applied. */
         fun parseEditResponse(raw: String): String {

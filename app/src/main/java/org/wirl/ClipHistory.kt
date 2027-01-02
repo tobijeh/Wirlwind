@@ -13,7 +13,7 @@ data class ClipEntry(
     val kind: Kind,
     /** The copied text, for [Kind.TEXT]. */
     val text: String? = null,
-    /** Where the image is: a file in Wirl's storage for [Kind.IMAGE], the photo's content address for [Kind.SCREENSHOT]. */
+    /** Where the image is: a file in Wirl's storage for [Kind.IMAGE], the picture's content address for [Kind.SCREENSHOT] and [Kind.PHOTO]. */
     val image: String? = null,
     /** The image's type, such as image/png. */
     val mime: String? = null,
@@ -21,7 +21,7 @@ data class ClipEntry(
     val at: Long,
     val pinned: Boolean = false,
 ) {
-    enum class Kind { TEXT, IMAGE, SCREENSHOT }
+    enum class Kind { TEXT, IMAGE, SCREENSHOT, PHOTO }
 }
 
 /**
@@ -186,8 +186,15 @@ object ClipScreenshots {
     /** Whether a photo's folder is a screenshots folder ("Pictures/Screenshots/", "DCIM/Screenshots/"…). */
     fun isScreenshotFolder(folder: String?): Boolean = folder?.contains("screenshot", ignoreCase = true) == true
 
-    /** Screenshots taken since [since] (ms), newest first, at most [limit]. Empty without permission. */
-    fun recent(context: Context, since: Long, limit: Int = 12): List<ClipEntry> {
+    /** Whether a photo's folder is the camera's ("DCIM/Camera/"), not a screenshots folder. */
+    fun isCameraFolder(folder: String?): Boolean =
+        folder?.contains("camera", ignoreCase = true) == true && !isScreenshotFolder(folder)
+
+    /**
+     * Screenshots (or, with [photos], camera photos, for the paperclip) taken since [since] (ms), newest first, at most
+     * [limit]. Empty without permission.
+     */
+    fun recent(context: Context, since: Long, limit: Int = 12, photos: Boolean = false): List<ClipEntry> {
         if (!allowed(context)) return emptyList()
         val images = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         @Suppress("DEPRECATION")
@@ -208,11 +215,12 @@ object ClipScreenshots {
                 "${android.provider.MediaStore.MediaColumns.DATE_ADDED} DESC",
             )?.use { c ->
                 while (c.moveToNext() && out.size < limit) {
-                    if (!isScreenshotFolder(c.getString(3))) continue
+                    val folder = c.getString(3)
+                    if (if (photos) !isCameraFolder(folder) else !isScreenshotFolder(folder)) continue
                     val id = c.getLong(0)
                     out += ClipEntry(
-                        id = "shot:$id",
-                        kind = ClipEntry.Kind.SCREENSHOT,
+                        id = if (photos) "photo:$id" else "shot:$id",
+                        kind = if (photos) ClipEntry.Kind.PHOTO else ClipEntry.Kind.SCREENSHOT,
                         image = android.content.ContentUris.withAppendedId(images, id).toString(),
                         mime = c.getString(2) ?: "image/png",
                         at = c.getLong(1) * 1000,
