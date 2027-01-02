@@ -126,7 +126,8 @@ object SpeechGate {
     private val CLEANUP_CUES = Regex(
         "\\b(?:i mean|no wait|wait|sorry|actually|or rather|scratch that|not that|delete that|undo that|new paragraph|" +
             "new line|make (?:that|this|it) a list|put (?:that|this|it) in|question mark|exclamation (?:mark|point)|full stop|" +
-            "period|comma|colon|semicolon|all caps|bullet|in quotes|quote|unquote|dash|hyphen|open bracket|close bracket)\\b",
+            "period|comma|colon|semicolon|all caps|bullet|in quotes|quote|unquote|dash|hyphen|open bracket|close bracket|" +
+            "open paren|close paren|parenthesis|ellipsis|apostrophe)\\b",
         RegexOption.IGNORE_CASE,
     )
 

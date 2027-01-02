@@ -223,5 +223,23 @@
     "category": "spoken-commands",
     "input": "haha no dot dot dot that is not what I meant O M G",
     "expected": "Haha no... that's not what I meant, omg. 'no' is kept as a reaction, 'dot dot dot' becomes an ellipsis, and the spelled letters become the word omg."
+  },
+  {
+    "id": "spoken-brackets-quotes",
+    "category": "spoken-commands",
+    "input": "he said quote I will be there at five end quote open bracket maybe close bracket",
+    "expected": "He said, \"I will be there at five\" (maybe). The words 'quote' and 'end quote' become quotation marks around I will be there at five, and 'open bracket' / 'close bracket' become brackets or parentheses around maybe. None of the command words remain."
+  },
+  {
+    "id": "spoken-punctuation-mix",
+    "category": "spoken-commands",
+    "input": "wait what question mark that is insane exclamation mark call me comma okay period",
+    "expected": "Wait, what? That is insane! Call me, okay. The spoken words question mark, exclamation mark, comma and period become the marks and are not written as words. 'wait' here is part of the message, not a self-correction."
+  },
+  {
+    "id": "punctuation-word-as-content",
+    "category": "spoken-commands",
+    "input": "can you add a comma after the date in the second line",
+    "expected": "Can you add a comma after the date in the second line? The word 'comma' is kept as a word because it is part of the request, not a spoken command."
   }
 ]
