@@ -143,7 +143,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         if (!restarting && state != State.IDLE && asking) discard("moved to another field")
         if (!restarting) clearUndo()
         // Say still listening from another field or app: the keyboard comes back as the strip, swiped up for the keys.
-        if (!restarting && state != State.IDLE && !asking) fold()
+        if (!restarting && state != State.IDLE && !asking) fold(animate = false)
         updatePill()
         selStart = info.initialSelStart
         selEnd = info.initialSelEnd
@@ -181,7 +181,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             val now = System.currentTimeMillis()
             if (now - lastReshow > RESHOW_GAP_MS) {
                 lastReshow = now
-                fold()
+                fold(animate = false)
                 handler.post { if (state != State.IDLE && !showing) if (android.os.Build.VERSION.SDK_INT >= 28) runCatching { requestShowSelf(0) } }
             }
         }
@@ -1197,16 +1197,34 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     /** Folded by Back or the hide-keyboard button (the keyboard closes once it's sent), rather than by scrolling or moving on. */
     private var foldedByBack = false
 
-    private fun fold(byBack: Boolean = false) {
+    private fun fold(byBack: Boolean = false, animate: Boolean = true) {
         if (!folded) foldedByBack = byBack
         folded = true
-        view?.folded = true
+        view?.setFolded(true, animate)
+        // While it follows the user from app to app, the keyboard's own slide in and out is switched off, so coming
+        // back reads as a blink rather than a slide down and up again (phones whose apps don't drive the animation).
+        if (!animate) quietWindow(true)
+    }
+
+    /** The keyboard window's own show and hide animation, saved while it's switched off. */
+    private var savedWindowAnimations: Int? = null
+
+    private fun quietWindow(quiet: Boolean) {
+        val w = window.window ?: return
+        if (quiet) {
+            if (savedWindowAnimations == null) savedWindowAnimations = w.attributes.windowAnimations
+            w.setWindowAnimations(0)
+        } else {
+            savedWindowAnimations?.let { w.setWindowAnimations(it) }
+            savedWindowAnimations = null
+        }
     }
 
     private fun unfold() {
         folded = false
         foldedByBack = false
         view?.folded = false
+        quietWindow(false)
     }
 
     /** A swipe up on the folded strip opens the full keyboard; the dictation carries on. */

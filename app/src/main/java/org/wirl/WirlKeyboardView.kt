@@ -205,43 +205,52 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
      * Folded: only the strip shows, as a dictation carries on after Back or the hide-keyboard button (the keys, emoji and
      * clipboard pages are put away until it sends or is cancelled).
      */
-    var folded: Boolean = false
-        set(value) {
-            val changed = field != value
-            field = value
-            invalidate()
-            foldAnimator?.cancel()
-            foldAnimator = null
-            // Folding and unfolding slide: the keys shrink down into the strip, or grow back up out of it, rather than
-            // vanishing in one frame. Not when the view isn't on screen yet, or the phone's animations are off.
-            if (!changed || !isAttachedToWindow || !isLaidOut || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                settleBody(value)
-                return
-            }
-            val from = if (body.visibility == VISIBLE) body.height else 0
-            val to = if (value) 0 else {
-                body.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-                body.measuredHeight
-            }
-            body.visibility = VISIBLE
-            body.layoutParams.height = from
-            body.requestLayout()
-            foldAnimator = android.animation.ValueAnimator.ofInt(from, to).apply {
-                duration = FOLD_MS
-                interpolator = android.view.animation.DecelerateInterpolator(1.6f)
-                addUpdateListener {
-                    body.layoutParams.height = it.animatedValue as Int
-                    body.alpha = if (to >= from) it.animatedFraction else 1f - it.animatedFraction
-                    body.requestLayout()
-                }
-                addListener(object : android.animation.AnimatorListenerAdapter() {
-                    private var cancelled = false
-                    override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
-                    override fun onAnimationEnd(animation: android.animation.Animator) { if (!cancelled) settleBody(folded) }
-                })
-                start()
-            }
+    var folded: Boolean
+        get() = foldedState
+        set(value) = setFolded(value, animate = true)
+
+    /**
+     * Folds or unfolds the keys. [animate] slides them; without it they change at once, as when the keyboard comes
+     * back after an app hid it (it should reappear already folded, not play the fold again).
+     */
+    fun setFolded(value: Boolean, animate: Boolean) {
+        val changed = foldedState != value
+        foldedState = value
+        invalidate()
+        foldAnimator?.cancel()
+        foldAnimator = null
+        // Folding and unfolding slide: the keys shrink down into the strip, or grow back up out of it, rather than
+        // vanishing in one frame. Not when the view isn't on screen yet, or the phone's animations are off.
+        if (!animate || !changed || !isAttachedToWindow || !isLaidOut || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            settleBody(value)
+            return
         }
+        val from = if (body.visibility == VISIBLE) body.height else 0
+        val to = if (value) 0 else {
+            body.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            body.measuredHeight
+        }
+        body.visibility = VISIBLE
+        body.layoutParams.height = from
+        body.requestLayout()
+        foldAnimator = android.animation.ValueAnimator.ofInt(from, to).apply {
+            duration = FOLD_MS
+            interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+            addUpdateListener {
+                body.layoutParams.height = it.animatedValue as Int
+                body.alpha = if (to >= from) it.animatedFraction else 1f - it.animatedFraction
+                body.requestLayout()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                override fun onAnimationEnd(animation: android.animation.Animator) { if (!cancelled) settleBody(folded) }
+            })
+            start()
+        }
+    }
+
+    private var foldedState = false
 
     private var foldAnimator: android.animation.ValueAnimator? = null
 
