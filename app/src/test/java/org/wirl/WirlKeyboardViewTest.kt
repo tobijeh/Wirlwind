@@ -43,6 +43,8 @@ class WirlKeyboardViewTest {
         override fun onLanguageKeyLongPress() = Unit
         val suggestions = mutableListOf<Pair<String, Boolean>>()
         override fun onSuggestionTap(word: String, asTyped: Boolean) { suggestions += word to asTyped }
+        var askHolds = 0
+        override fun onAskHold() { askHolds++ }
     }
 
     private fun keyLabeled(view: WirlKeyboardView, label: String): View {
@@ -109,6 +111,33 @@ class WirlKeyboardViewTest {
         val e = MotionEvent.obtain(0L, 0L, action, x, 10f, 0)
         v.dispatchTouchEvent(e)
         e.recycle()
+    }
+
+    private fun holdAsk(view: WirlKeyboardView) {
+        touch(view.askButton, MotionEvent.ACTION_DOWN, 10f)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+        touch(view.askButton, MotionEvent.ACTION_UP, 10f)
+    }
+
+    @Test fun holdingAskCleansUpByDefaultAndListensWhenSetToWalkieTalkie() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        holdAsk(view)
+        // Cleans up at once; letting go starts nothing.
+        assertEquals(1, recorder.askHolds)
+        assertEquals(false, recorder.askTapped)
+        view.askHoldCleans = false
+        holdAsk(view)
+        assertEquals(1, recorder.askHolds)
+        assertEquals(true, recorder.askTapped)
+    }
+
+    @Test fun holdingAskCleansUpUntilTheSettingChanges() {
+        val prefs = Prefs(context)
+        assertEquals(true, prefs.askHoldCleans)
+        prefs.askHoldCleans = false
+        assertEquals(false, Prefs(context).askHoldCleans)
+        assertEquals(true, Prefs.KEY_ASK_HOLD_CLEANS in Prefs.RESETTABLE_KEYS)
     }
 
     @Test fun holdingTheCommaOpensEmoji() {

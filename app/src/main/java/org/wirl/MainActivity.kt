@@ -377,6 +377,8 @@ class MainActivity : AppCompatActivity() {
         }
         binding.keyboardAutocorrect.isChecked = prefs.keyboardAutocorrect
         binding.keyboardAutocorrect.setOnCheckedChangeListener { _, on -> prefs.keyboardAutocorrect = on }
+        binding.keyboardAskHold.check(if (prefs.askHoldCleans) R.id.keyboardAskHoldClean else R.id.keyboardAskHoldTalk)
+        binding.keyboardAskHold.setOnCheckedChangeListener { _, id -> prefs.askHoldCleans = id == R.id.keyboardAskHoldClean }
         binding.keyboardForgetWords.setOnClickListener {
             LearnedWordStore(this).clear()
             android.widget.Toast.makeText(this, R.string.keyboard_words_forgotten, android.widget.Toast.LENGTH_SHORT).show()
@@ -420,6 +422,7 @@ class MainActivity : AppCompatActivity() {
         binding.keyboardLanguageEnglish.isChecked = KeyboardLanguage.ENGLISH in prefs.keyboardLanguages
         binding.keyboardLanguageHebrew.isChecked = KeyboardLanguage.HEBREW in prefs.keyboardLanguages
         binding.keyboardAutocorrect.isChecked = prefs.keyboardAutocorrect
+        binding.keyboardAskHold.check(if (prefs.askHoldCleans) R.id.keyboardAskHoldClean else R.id.keyboardAskHoldTalk)
         val enabled = WirlKeyboardStatus.isEnabled(this)
         val chosen = enabled && WirlKeyboardStatus.isDefault(this)
         binding.keyboardState.setText(

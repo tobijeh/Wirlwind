@@ -88,6 +88,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     override fun onCreateInputView(): View = WirlKeyboardView(this, this).also {
         view = it
         it.keyHeightDp = prefs.keyboardKeyDp.toFloat()
+        it.askHoldCleans = prefs.askHoldCleans
         render()
         refreshStrip()
     }
@@ -113,6 +114,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        view?.askHoldCleans = prefs.askHoldCleans
         runCatching { clipboard.addPrimaryClipChangedListener(clipListener) }
         captureClip()
         chipShot = ClipScreenshots.recent(this, System.currentTimeMillis() - ClipChip.RECENT_MS, limit = 1)
@@ -723,6 +725,14 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         }
     }
 
+    /** Ask held (the default): clean up the text in the box, or the selected part, with the same cleanup as dictation. */
+    override fun onAskHold() {
+        if (state != State.IDLE) return
+        if (!field.allowsDictation) return refreshStrip(getString(R.string.keyboard_password_field))
+        clearUndo()
+        runClean()
+    }
+
     override fun onCancelTap() {
         if (state != State.IDLE) discard(if (state == State.RECORDING) "cancelled with ✕ while recording" else "cancelled with ✕ while Claude was working")
     }
@@ -987,6 +997,89 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             undo = FieldEdit.Undo(key, span.start, span.text, replacement)
             askLines += "applied: yes"
             record("Changed by Ask Claude", DiagnosticsText.attempt(timing(claude), listOf(DiagnosticsText.section("ENGINE", engine.lines()), DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines))
+            finish(inserted = true, message = null)
+        }
+    }
+
+    /**
+     * Cleans up the field's text (or the selection) with [ClaudeClient.clean], the one cleanup every dictation uses, and
+     * puts the result in its place in one edit that the undo button can take back. An empty reply, a remark about the
+     * recording or a reply that answers the text instead of cleaning it up changes nothing.
+     */
+    private fun runClean() {
+        handler.removeCallbacks(backToIdle)
+        attemptStart = System.currentTimeMillis()
+        stopTappedAt = attemptStart
+        val read = readField()
+        val lines = mutableListOf<String>()
+        val timing = { claude: ClaudeCallTiming? -> DictationTiming(thermal = thermalNow(), claude = claude, stopToInsertMs = sinceStop()) }
+        val entry = { message: String, claude: ClaudeCallTiming?, failure: Throwable? ->
+            record(message, DiagnosticsText.attempt(timing(claude), listOf(DiagnosticsText.section("CLEAN UP (holding Ask)", lines)), emptyList()), failure)
+        }
+        if (read == null) {
+            lines += "field: unreadable"
+            entry("Clean up: couldn't read the text box", null, null)
+            return refreshStrip(getString(R.string.keyboard_clean_failed, "can't read this text box"))
+        }
+        val span = FieldEdit.target(read.text, read.selStart, read.selEnd)
+        lines += "scope: ${if (span.part) "selection" else "whole field"} (${span.text.length} characters)"
+        if (span.text.isBlank()) return refreshStrip(getString(R.string.keyboard_clean_nothing))
+        if (span.text.length > EditPrompt.MAX_CHARS) {
+            entry("Clean up: text too long", null, null)
+            return refreshStrip(getString(R.string.keyboard_ask_too_long))
+        }
+        val key = fieldKey()
+        state = State.PROCESSING
+        asking = true
+        view?.askActive = true
+        view?.setWirlState(BubbleView.State.BUSY)
+        refreshStrip()
+        job = scope.launch {
+            var claude: ClaudeCallTiming? = null
+            val reply = runCatching { ClaudeClient.clean(this@WirlKeyboardService, span.text) { claude = it } }
+            ensureActive()
+            val failure = reply.exceptionOrNull()
+            if (failure != null) {
+                val reason = (failure as? CleanupException)?.message ?: "unexpected error"
+                lines += "failed: $reason"
+                entry("Clean up failed: $reason", claude, failure)
+                return@launch finish(inserted = false, message = getString(R.string.keyboard_clean_failed, reason))
+            }
+            val cleaned = reply.getOrThrow().trim()
+            lines += "reply: ${cleaned.length} characters"
+            // Never clear the text for an empty reply or a remark about a recording.
+            if (cleaned.isEmpty() || SpeechGate.isRecordingRemark(cleaned)) {
+                lines += "applied: no, empty reply"
+                entry("Clean up: no change", claude, null)
+                return@launch finish(inserted = false, message = getString(R.string.keyboard_ask_nothing))
+            }
+            val terms = DictionaryMatcher.relevant(DictionaryRepository.get(this@WirlKeyboardService).entries.value, span.text).map { it.term }
+            if (SpeechGate.isReplyToSpeaker(span.text, cleaned, terms)) {
+                lines += "applied: no, Claude answered the text instead of cleaning it up"
+                entry("Clean up: Claude answered instead", claude, null)
+                return@launch finish(inserted = false, message = getString(R.string.keyboard_clean_refused))
+            }
+            val replacement = FieldEdit.replacement(span, cleaned)
+            if (replacement == null) {
+                lines += "applied: no change needed"
+                entry("Clean up: no change", claude, null)
+                return@launch finish(inserted = false, message = getString(R.string.keyboard_ask_nothing))
+            }
+            val ic = currentInputConnection
+            val now = readField()
+            if (ic == null || now == null || now.text != read.text || fieldKey() != key) {
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Cleaned up", replacement))
+                lines += "applied: no, the text changed meanwhile (put on the clipboard)"
+                entry("Clean up: text changed meanwhile", claude, null)
+                return@launch finish(inserted = false, message = getString(R.string.keyboard_ask_field_changed))
+            }
+            ic.beginBatchEdit()
+            ic.setSelection(span.start, span.end)
+            ic.commitText(replacement, 1)
+            ic.endBatchEdit()
+            undo = FieldEdit.Undo(key, span.start, span.text, replacement)
+            lines += "applied: yes"
+            entry("Cleaned up by holding Ask", claude, null)
             finish(inserted = true, message = null)
         }
     }

@@ -364,6 +364,15 @@
     <string name="keyboard_stop">Stop</string>
     <string name="keyboard_ask_too_long">Too long for Claude: over 8,000 characters</string>
     <string name="keyboard_ask_failed">Couldn\'t do that: %1$s</string>
+    <string name="keyboard_clean_failed">Couldn\'t clean this up: %1$s</string>
+    <string name="keyboard_clean_nothing">Nothing to clean up</string>
+    <string name="keyboard_clean_refused">Couldn\'t clean this up</string>
+    <string name="keyboard_ask_hold_title">Holding Ask</string>
+    <string name="keyboard_ask_hold_clean">Cleans up the text</string>
+    <string name="keyboard_ask_hold_clean_help">Fixes typos, punctuation and filler in the text box, or just the part you selected. Nothing to say.</string>
+    <string name="keyboard_ask_hold_talk">Listens while you hold</string>
+    <string name="keyboard_ask_hold_talk_help">Walkie-talkie: say what to change, let go to send.</string>
+    <string name="keyboard_ask_hold_note">A tap on Ask always starts an instruction: tap, speak, tap again.</string>
     <string name="keyboard_ask_nothing">No change needed</string>
     <string name="keyboard_ask_field_changed">The text changed meanwhile, so Claude\'s version is on the clipboard</string>
     <string name="keyboard_paste_clip">Paste what you copied</string>
