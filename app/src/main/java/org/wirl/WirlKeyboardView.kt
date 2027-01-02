@@ -874,19 +874,18 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         val rows = mutableListOf<ClipRow>()
         // Two sections built the same way: a heading, one line with a small Ask chip saying how Ask uses it, then the row.
         // The clipboard first: Ask can see everything in it.
-        rows += ClipRow.Header(context.getString(R.string.keyboard_clipboard_title))
-        rows += ClipRow.AskTip(before = null, after = context.getString(R.string.keyboard_clipboard_ask_tip))
+        rows += ClipRow.AskTip(context.getString(R.string.keyboard_clipboard_title), chip = true, text = context.getString(R.string.keyboard_clipboard_ask_tip))
         // The clipboard runs sideways, like a carousel: tall cards fit screenshots (which are tall), and copied text wraps.
         if (page.isEmpty) rows += ClipRow.Note(context.getString(R.string.keyboard_clipboard_empty))
         // Pinned items follow the recent ones in the same row, each marked with its pin.
         if (!page.isEmpty) rows += ClipRow.Carousel(page.recent + page.pinned)
         // Then a smaller row of recent photos to attach for Ask (photos aren't part of the clipboard). Without the photos
         // permission, one card offers it for both photos and screenshots.
-        rows += ClipRow.Header(context.getString(R.string.keyboard_photos_title))
         if (screenshotsAllowed) {
-            rows += ClipRow.Note(context.getString(R.string.keyboard_photos_tip))
+            rows += ClipRow.AskTip(context.getString(R.string.keyboard_photos_title), chip = false, text = context.getString(R.string.keyboard_photos_tip))
             rows += if (photos.isEmpty()) ClipRow.Note(context.getString(R.string.keyboard_attach_empty)) else ClipRow.Photos(photos)
         } else {
+            rows += ClipRow.Header(context.getString(R.string.keyboard_photos_title))
             rows += ClipRow.Allow
         }
         showCards(rows)
@@ -913,8 +912,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         data class Note(val text: String) : ClipRow
         data class Card(val entry: ClipEntry) : ClipRow
         data object Allow : ClipRow
-        /** A section's one line on how Ask uses it: [before], a small Ask chip, then [after]. */
-        data class AskTip(val before: String?, val after: String?) : ClipRow
+        /** A section's one line: its heading, then (after a small Ask chip when [chip]) what it's for. */
+        data class AskTip(val title: String, val chip: Boolean, val text: String) : ClipRow
         /** The clipboard page's top row: recent photos, a tap attaches one for Ask. */
         data class Photos(val photos: List<ClipEntry>) : ClipRow
         /** Clipboard cards in a row that scrolls sideways. */
@@ -948,7 +947,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 1 -> TextView(parent.context).apply {
                     setTextColor(color(R.color.settings_text_secondary))
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                    setPadding(dp(SECTION_INSET_DP), 0, dp(SECTION_INSET_DP), dp(8f))
+                    setPadding(dp(SECTION_INSET_DP), dp(10f), dp(SECTION_INSET_DP), dp(8f))
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 }
                 3 -> allowCard(parent)
@@ -1022,17 +1021,23 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             })
         }
 
-        /** A section's note: text, with a small Ask chip (its icon and word, as on the pill) where the note names Ask. */
+        /** A section's line: the heading in small capitals, then a small Ask chip (when it's about Ask) and what it's for. */
         private fun bindTip(line: LinearLayout, tip: ClipRow.AskTip) {
             line.removeAllViews()
-            fun words(text: String) = TextView(context).apply {
-                this.text = text
+            line.addView(TextView(context).apply {
+                text = tip.title
+                setTextColor(color(R.color.settings_text_secondary))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                isAllCaps = true
+                letterSpacing = 0.06f
+            }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8f) })
+            if (tip.chip) line.addView(askChip(), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(5f) })
+            line.addView(TextView(context).apply {
+                text = tip.text
                 setTextColor(color(R.color.settings_text_secondary))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            }
-            tip.before?.let { line.addView(words(it), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(5f) }) }
-            line.addView(askChip())
-            tip.after?.let { line.addView(words(it), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5f) }) }
+            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         }
 
         /** A small copy of the Ask pill: the cloud and "Ask" on the pill's grey, so the note plainly means that button. */
@@ -1427,7 +1432,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         const val CLIP_CARD_DP = 84f
         /** The clipboard carousel's cards: tall, so screenshots fit, and narrow, so two and a bit show at once. */
         const val CAROUSEL_W_DP = 96f
-        const val CAROUSEL_H_DP = 96f
+        const val CAROUSEL_H_DP = 120f
 
         /** The space drawn around each key. It still belongs to the key, so taps in it count. */
         const val KEY_GAP_DP = 3f
