@@ -217,6 +217,15 @@
                 <com.google.android.material.button.MaterialButton android:id="@+id/keyboardClipboardClear" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="@string/keyboard_clipboard_clear"/>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
+<!-- The floating Send pill while Say listens with the keyboard hidden: needs "Display over other apps". -->
+        <com.google.android.material.card.MaterialCardView android:id="@+id/keyboardPillCard" style="@style/Widget.Wirl.Settings.Card" android:layout_marginTop="16dp">
+            <LinearLayout style="@style/Wirl_CardBody">
+                <TextView style="@style/Wirl_Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/listening_pill_title"/>
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="@string/listening_pill_help" android:textSize="14sp" android:textColor="@color/settings_text_secondary"/>
+                <TextView android:id="@+id/keyboardPillState" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:textSize="14sp" android:textColor="@color/settings_text"/>
+                <com.google.android.material.button.MaterialButton android:id="@+id/keyboardPillAllow" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp" android:text="@string/listening_pill_allow"/>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 <!-- The Wirl keyboard: how tall its keys are. -->
         <com.google.android.material.card.MaterialCardView android:id="@+id/keyboardCard" style="@style/Widget.Wirl.Settings.Card" android:layout_marginTop="16dp">
             <LinearLayout style="@style/Wirl_CardBody">
