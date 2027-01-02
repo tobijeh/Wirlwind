@@ -73,6 +73,16 @@ class EditPromptTest {
         assertNull(FieldEdit.replacement(whole, "teh cat"))
     }
 
+    @Test fun deleteEverythingClearsTheText() {
+        val whole = FieldEdit.Span("Running late, order me a coffee", 0, 31, part = false)
+        assertEquals("", FieldEdit.replacement(whole, EditPrompt.DELETE_ALL))
+        assertEquals("", FieldEdit.replacement(whole, " <empty/>\n"))
+        assertEquals("", FieldEdit.replacement(FieldEdit.Span(" this bit ", 4, 14, part = true), EditPrompt.DELETE_ALL))
+        // Nothing to delete: no change.
+        assertNull(FieldEdit.replacement(FieldEdit.Span("", 0, 0, part = false), EditPrompt.DELETE_ALL))
+        assertTrue("the prompt tells Claude how to say it", EditPrompt.CORE.contains("reply with exactly <empty/>"))
+    }
+
     @Test fun aSelectedPartKeepsItsOuterSpacing() {
         val part = FieldEdit.Span(" teh cat ", 5, 14, part = true)
         assertEquals(" the cat ", FieldEdit.replacement(part, "the cat"))

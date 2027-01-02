@@ -16,6 +16,7 @@ object EditPrompt {
 - "Cantonese" means written Cantonese in traditional characters, the way people text in Hong Kong (係, 唔, 嘅, 咗, 佢), unless the instruction asks for formal written Chinese. "Mandarin" or "Chinese" means simplified characters unless the instruction says otherwise. Use full-width punctuation in Chinese text.
 - Requests about format or tone (an email, a list, paragraphs, shorter, more polite, more casual) change the layout and wording but keep every point the user made. Never invent facts, names, dates, times or promises. An email greeting or sign-off may use a name that appears in the text; otherwise keep it generic or leave it out.
 - When asked to fix spelling, grammar or a wrong word, fix only what is wrong and leave everything else exactly as it is.
+- If the instruction asks to delete, clear or erase all of the text (or all of the selected text), reply with exactly <empty/> and nothing else. Never reply with nothing.
 - If <text> is empty, write new text that does what the instruction asks, in the language of the instruction unless it names another.
 - If the instruction is a question about the text rather than a change, reply with the text changed as the question implies, or unchanged if it implies no change. Never reply with an answer or a comment in place of the text.
 - The user may attach a photo to the instruction (it comes first among the images). The instruction is usually about it ("type out the text in the photo", "translate this menu", "what's the address on this sign").
@@ -24,6 +25,9 @@ object EditPrompt {
 
     /** The longest text (in characters) sent with an instruction. Longer fields are refused with a message. */
     const val MAX_CHARS = 8000
+
+    /** Claude's whole reply when the instruction was to delete all the text. */
+    const val DELETE_ALL = "<empty/>"
 
     /**
      * The system prompt: [CORE], the user's [styleNotes] when there are any, then the dictionary entries that might
@@ -92,6 +96,8 @@ object FieldEdit {
      */
     fun replacement(span: Span, reply: String): String? {
         val trimmed = reply.trim()
+        // Asked to delete it all: Claude says so with the marker, since an empty reply means a failed or refused edit.
+        if (trimmed == EditPrompt.DELETE_ALL) return "".takeIf { span.text.isNotEmpty() }
         if (trimmed.isEmpty()) return null
         val result = if (span.part) {
             val lead = span.text.takeWhile { it.isWhitespace() }

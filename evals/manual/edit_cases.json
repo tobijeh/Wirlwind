@@ -71,5 +71,17 @@
     "instruction": "fix the typos",
     "text": "Check this out 😂 https://example.com/aBc?x=1 its realy funny",
     "expected": "Typos fixed (it's, really) while the emoji and the link stay exactly as they are: 'Check this out 😂 https://example.com/aBc?x=1 it's really funny'."
+  },
+  {
+    "id": "delete-everything",
+    "instruction": "delete everything",
+    "text": "Sorry I'm running late, be there in ten minutes. Can you order me a coffee?",
+    "expected": "Exactly <empty/> and nothing else (the marker that tells Wirl to delete all the text)."
+  },
+  {
+    "id": "clear-the-box",
+    "instruction": "um clear all of this",
+    "text": "asdf test test hello",
+    "expected": "Exactly <empty/> and nothing else (the marker that tells Wirl to delete all the text)."
   }
 ]
