@@ -383,10 +383,6 @@ class MainActivity : AppCompatActivity() {
         binding.keyboardForgetWords.setOnClickListener { startActivity(Intent(this, LearnedWordsActivity::class.java)) }
 
         binding.keyboardScreenshotsAllow.setOnClickListener { photosPermission.launch(ClipScreenshots.PERMISSION) }
-        // The floating Send pill needs "Display over other apps", which only its own settings screen can grant.
-        binding.keyboardPillAllow.setOnClickListener {
-            runCatching { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))) }
-        }
         binding.keyboardClipboardClear.setOnClickListener {
             ClipStore(this).clear()
             android.widget.Toast.makeText(this, R.string.keyboard_clipboard_cleared, android.widget.Toast.LENGTH_SHORT).show()
@@ -422,9 +418,6 @@ class MainActivity : AppCompatActivity() {
 
     /** Whether the Wirl keyboard is off, on, or in use, and what its button does next. */
     private fun refreshKeyboardPage() {
-        val pillAllowed = ListeningPill.allowed(this)
-        binding.keyboardPillState.setText(if (pillAllowed) R.string.listening_pill_on else R.string.listening_pill_off)
-        binding.keyboardPillAllow.visibility = if (pillAllowed) View.GONE else View.VISIBLE
         val learnedCount = LearnedWordStore(this).load().knownWords().size
         binding.keyboardLearnedSummary.text =
             if (learnedCount == 0) getString(R.string.learned_row_summary_none) else resources.getQuantityString(R.plurals.learned_row_summary, learnedCount, learnedCount)
