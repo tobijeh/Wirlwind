@@ -83,6 +83,17 @@ class EditPromptTest {
         assertTrue("the prompt tells Claude how to say it", EditPrompt.CORE.contains("reply with exactly <empty/>"))
     }
 
+    @Test fun theActionLabelIsShownOnTheStripAndNeverTyped() {
+        val reply = "<action>Bolding Thursday</action>\nThe meeting is on <b>Thursday</b>."
+        assertEquals("Bolding Thursday", EditPrompt.action(reply))
+        assertEquals("The meeting is on <b>Thursday</b>.", EditPrompt.withoutAction(reply))
+        val span = FieldEdit.target("The meeting is on Thursday.", -1, -1)
+        assertEquals("The meeting is on <b>Thursday</b>.", FieldEdit.replacement(span, reply))
+        assertEquals("", FieldEdit.replacement(span, "<action>Deleting everything</action><empty/>"))
+        assertEquals(null, EditPrompt.action("Just text"))
+        assertFalse(EditPrompt.isUnclear(reply, "make Thursday bold", "The meeting is on Thursday."))
+    }
+
     @Test fun anUnclearReplySaysWhatWasUnclearForTheStrip() {
         assertEquals("which word to change?", EditPrompt.unclearReason("<unclear/> which word to change?"))
         assertEquals(null, EditPrompt.unclearReason("<unclear/>"))

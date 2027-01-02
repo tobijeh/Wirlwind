@@ -1087,7 +1087,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             ic.endBatchEdit()
             undo = FieldEdit.Undo(key, span.start, styledPart, styledReply.toString())
             askLines += "applied: yes"
-            val done = when {
+            // Claude's own few words on what it did ("Bolding Thursday"), else a plain word.
+            val done = EditPrompt.action(reply.getOrThrow()) ?: when {
                 replacement.isEmpty() -> getString(R.string.keyboard_step_cleared)
                 RichText.hasTags(replacement) -> getString(R.string.keyboard_step_formatted)
                 else -> getString(R.string.keyboard_step_edited)

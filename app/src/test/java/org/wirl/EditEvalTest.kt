@@ -45,7 +45,7 @@ class EditEvalTest {
         for (case in cases) {
             val system = EditPrompt.build("", emptyList(), case.text, case.instruction)
             val output = try {
-                runBlocking { api.edit(key!!, system, EditPrompt.userTurn(case.instruction, case.text, case.part)) }
+                runBlocking { EditPrompt.withoutAction(api.edit(key!!, system, EditPrompt.userTurn(case.instruction, case.text, case.part))) }
             } catch (e: CleanupException) {
                 "(failed: ${e.message})"
             }
