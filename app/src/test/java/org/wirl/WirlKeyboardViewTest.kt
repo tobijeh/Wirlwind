@@ -278,7 +278,7 @@ class WirlKeyboardViewTest {
         assertEquals(view.sayPill.height, view.askButton.height)
         assertEquals("Say", view.sayLabel.text.toString())
         view.setWirlState(BubbleView.State.RECORDING)
-        assertEquals("Stop", view.sayLabel.text.toString())
+        assertEquals("Send", view.sayLabel.text.toString())
         view.setWirlState(BubbleView.State.IDLE)
         assertEquals("Say", view.sayLabel.text.toString())
     }

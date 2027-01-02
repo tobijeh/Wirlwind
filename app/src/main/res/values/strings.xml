@@ -361,7 +361,7 @@
     <string name="keyboard_ask">Ask</string>
     <string name="keyboard_say">Say</string>
     <string name="keyboard_cancel">Cancel</string>
-    <string name="keyboard_stop">Stop</string>
+    <string name="keyboard_stop">Send</string>
     <string name="keyboard_ask_too_long">Too long for Claude: over 8,000 characters</string>
     <string name="keyboard_ask_failed">Couldn\'t do that: %1$s</string>
     <string name="keyboard_clean_failed">Couldn\'t clean this up: %1$s</string>
