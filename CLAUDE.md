@@ -8,6 +8,7 @@ Wirl is a personal Android app (Kotlin, min SDK 26) that cleans up dictated text
 - Every PR must pass the `build-and-test` check before it merges. Releases are built only from `main` by `build.yml`.
 - Releases are signed with the fixed key from `signing/wirl.p12`, via `WIRL_KEYSTORE`. Never change it. Installs must keep updating over the last release.
 - Versions come from the GitHub run number. Don't hard-code `versionCode`.
+- When a release is live, tell the owner "vX is live" (no link) and also send it as a push notification (the owner's request).
 
 ## Cleanup rules (these are product rules, not style)
 
