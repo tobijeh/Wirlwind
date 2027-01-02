@@ -145,7 +145,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     internal val keys = object : LinearLayout(context) {
         override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
             val full = dp((keyHeightDp + 2 * KEY_GAP_DP) * touchLift).toFloat()
-            val lift = minOf(full, ev.getY(ev.actionIndex) - 1f).coerceAtLeast(0f)
+            val bottomRowTop = if (childCount > 1) getChildAt(childCount - 1).top.toFloat() else Float.MAX_VALUE
+            val lift = TouchLift.liftFor(ev.getY(ev.actionIndex), full, bottomRowTop)
             liftNow = lift
             liftFull = lift >= full - 0.5f
             ev.offsetLocation(0f, -lift)

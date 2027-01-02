@@ -56,5 +56,13 @@ class TouchLift(start: Float = START) {
         /** Each sample moves the value this share of the way: about a hundred letters to settle. */
         const val RATE = 0.02f
         const val SAVE_EVERY = 20
+
+        /**
+         * How far up a touch at [y] (pixels from the top of the keys) is moved before it finds its key: [full] (the
+         * learned lift), but never above the top row, and not at all on the bottom row. The space bar is wide and pressed
+         * from below, so lifting a touch on its top part sent it to C, V or B instead (the owner's report).
+         */
+        fun liftFor(y: Float, full: Float, bottomRowTop: Float): Float =
+            if (y >= bottomRowTop) 0f else minOf(full, y - 1f).coerceAtLeast(0f)
     }
 }

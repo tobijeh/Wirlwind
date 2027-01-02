@@ -24,6 +24,16 @@ class TouchLiftTest {
         assertEquals("an old saved value below a third is raised", TouchLift.MIN, TouchLift(0.02f).value, 0.0001f)
     }
 
+    @Test fun theBottomRowIsNeverLifted() {
+        // Rows 100 px tall, the space row starting at 300: a touch on the top part of the space bar stays on it.
+        assertEquals(0f, TouchLift.liftFor(y = 305f, full = 33f, bottomRowTop = 300f), 0.001f)
+        assertEquals(0f, TouchLift.liftFor(y = 390f, full = 33f, bottomRowTop = 300f), 0.001f)
+        // The letter rows above still are: the bottom of C, just above the space bar, moves up a third of a row.
+        assertEquals(33f, TouchLift.liftFor(y = 295f, full = 33f, bottomRowTop = 300f), 0.001f)
+        // Never above the top row.
+        assertEquals(9f, TouchLift.liftFor(y = 10f, full = 33f, bottomRowTop = 300f), 0.001f)
+    }
+
     @Test fun aLetterDeletedStraightAwayTeachesNothing() {
         val lift = TouchLift()
         repeat(300) {
