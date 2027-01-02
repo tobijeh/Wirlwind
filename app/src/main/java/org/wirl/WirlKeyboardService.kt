@@ -951,13 +951,15 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     }
 
     /** The field's whole text and selection, in the field's own positions, or null when it can't be read. */
-    private data class FieldText(val text: String, val selStart: Int, val selEnd: Int)
+    private data class FieldText(val text: String, val selStart: Int, val selEnd: Int, val styled: CharSequence = text)
 
     private fun readField(): FieldText? {
         val ic = currentInputConnection ?: return null
-        val extracted = runCatching { ic.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = 0 }, 0) }.getOrNull()
+        // With its styles, so Ask keeps bold, italics and underline that are already there (rich text boxes only).
+        val request = ExtractedTextRequest().apply { hintMaxChars = 0; flags = android.view.inputmethod.InputConnection.GET_TEXT_WITH_STYLES }
+        val extracted = runCatching { ic.getExtractedText(request, 0) }.getOrNull()
         if (extracted?.text != null && extracted.startOffset == 0) {
-            return FieldText(extracted.text.toString(), extracted.selectionStart, extracted.selectionEnd)
+            return FieldText(extracted.text.toString(), extracted.selectionStart, extracted.selectionEnd, extracted.text)
         }
         // Some fields don't give their text this way: read around the cursor instead, from the last known selection.
         if (selStart < 0 || selEnd < 0) return null
@@ -984,7 +986,10 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             record("Ask Claude: couldn't read the text box", DiagnosticsText.attempt(timing(null), listOf(DiagnosticsText.section("ENGINE", engine.lines()), DiagnosticsText.section("ASK CLAUDE", askLines + "field: unreadable")), soundLines))
             return finish(inserted = false, message = getString(R.string.keyboard_ask_failed, "can't read this text box"))
         }
-        val span = FieldEdit.target(read.text, read.selStart, read.selEnd)
+        val plainSpan = FieldEdit.target(read.text, read.selStart, read.selEnd)
+        // Claude sees bold, italics and underline that are already there as tags, so it keeps them.
+        val styledPart = if (read.styled.length == read.text.length) read.styled.subSequence(plainSpan.start, plainSpan.end) else plainSpan.text
+        val span = plainSpan.copy(text = RichText.toTags(styledPart))
         askLines += "scope: ${if (span.part) "selection (${span.text.length} characters)" else "whole field (${span.text.length} characters)"}"
         if (span.text.length > EditPrompt.MAX_CHARS) {
             record("Ask Claude: text too long", DiagnosticsText.attempt(timing(null), listOf(DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines))
@@ -1046,16 +1051,19 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             val now = readField()
             if (ic == null || now == null || now.text != read.text || fieldKey() != key) {
                 // The text changed while Claude worked: never overwrite what the user typed. The result goes on the clipboard.
-                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Claude", replacement))
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Claude", RichText.plain(replacement)))
                 askLines += "applied: no, the text changed meanwhile (put on the clipboard)"
                 record("Ask Claude: text changed meanwhile", DiagnosticsText.attempt(timing(claude), listOf(DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines))
                 return@launch finish(inserted = false, message = getString(R.string.keyboard_ask_field_changed))
             }
+            // Tags become real bold, italics and underline; a plain text box just gets the words.
+            val styledReply = RichText.parse(replacement)
+            if (RichText.hasTags(replacement)) askLines += "formatting: bold, italics or underline"
             ic.beginBatchEdit()
             ic.setSelection(span.start, span.end)
-            ic.commitText(replacement, 1)
+            ic.commitText(styledReply, 1)
             ic.endBatchEdit()
-            undo = FieldEdit.Undo(key, span.start, span.text, replacement)
+            undo = FieldEdit.Undo(key, span.start, styledPart, styledReply.toString())
             askLines += "applied: yes"
             record("Changed by Ask Claude", DiagnosticsText.attempt(timing(claude), listOf(DiagnosticsText.section("ENGINE", engine.lines()), DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines))
             finish(inserted = true, message = null)
