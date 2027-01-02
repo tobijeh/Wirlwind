@@ -17,8 +17,8 @@ object WhisperAudioContext {
     /** Extra frames past the end of the audio, so the last words are never cut off. */
     const val PADDING = 50
 
-    /** Tokens allowed per second of audio: fast speech is about 4; a loop would run on far past it. */
-    const val TOKENS_PER_SECOND = 8
+    /** Tokens allowed per second of audio: fast speech is about 4, numbers and addresses more; a loop runs on far past it. */
+    const val TOKENS_PER_SECOND = 12
 
     /** Tokens allowed for any chunk, however short. */
     const val MIN_TOKENS = 32

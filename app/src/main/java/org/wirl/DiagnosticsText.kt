@@ -23,8 +23,12 @@ object DiagnosticsText {
             val error = chunk.error?.let { ", error: $it" }.orEmpty()
             val dropped = chunk.dropReason?.let { ", dropped: $it" }.orEmpty()
             val repeats = chunk.repeatNote?.let { ", $it" }.orEmpty()
-            appendLine("chunk ${chunk.seq}: ${chunk.transcribeMs} ms for ${chunk.samples} samples$error$dropped$repeats")
+            appendLine("chunk ${chunk.seq}: ${chunk.transcribeMs} ms for ${chunk.samples} samples$error$dropped$repeats: [${Visible.mark(chunk.text)}]")
         }
+        appendLine(
+            "background noise: ${"%.4f".format(java.util.Locale.ROOT, outcome.noiseFloor)} RMS" +
+                if (outcome.noisy) " (noisy: cleanup at ${ClaudeApi.NOISY_EFFORT} effort)" else " (quiet)",
+        )
         append("stop to text: ${outcome.stopToTextMs} ms")
         if (!outcome.finished) append("\nwarning: transcription didn't finish in time")
     }

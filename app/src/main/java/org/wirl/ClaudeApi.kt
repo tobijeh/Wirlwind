@@ -34,8 +34,9 @@ class ClaudeApi(
         apiKey: String,
         systemPrompt: String,
         text: String,
+        effort: String = EFFORT,
         onTiming: (ClaudeCallTiming) -> Unit = {},
-    ): String = send(apiKey, requestBody(systemPrompt, text), client, onTiming) { parseResponse(it) }
+    ): String = send(apiKey, requestBody(systemPrompt, text, effort), client, { onTiming(it.copy(effort = effort)) }) { parseResponse(it) }
 
     /**
      * Ask Claude: carries out a spoken instruction on the field's text. [userTurn] comes from [EditPrompt.userTurn].
@@ -166,12 +167,18 @@ class ClaudeApi(
             .writeTimeout(15, TimeUnit.SECONDS)
             .build()
 
-        fun requestBody(systemPrompt: String, text: String): String = JSONObject()
+        /** Cleanup's usual effort. */
+        const val EFFORT = "low"
+
+        /** A noisy recording (a car, a street) makes more mistakes to untangle: cleanup thinks harder. */
+        const val NOISY_EFFORT = "medium"
+
+        fun requestBody(systemPrompt: String, text: String, effort: String = EFFORT): String = JSONObject()
             .put("model", MODEL)
             .put("max_tokens", MAX_TOKENS)
-            // Cleanup uses adaptive thinking at low effort. Thinking off scored 82% on the cleanup eval, below the 90% bar.
+            // Cleanup uses adaptive thinking at low effort (medium when noisy). Thinking off scored 82% on the cleanup eval, below the 90% bar.
             .put("thinking", JSONObject().put("type", "adaptive"))
-            .put("output_config", JSONObject().put("effort", "low"))
+            .put("output_config", JSONObject().put("effort", effort))
             .put("system", systemPrompt)
             // The text goes in as a dictation to clean up, never as a message to answer.
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", CleanupPrompt.userTurn(text))))

@@ -20,7 +20,12 @@ data class WhisperOutcome(
     val duringRecording: Int,
     /** Time spent waiting for the model across all chunks. Near zero when it was already loaded. */
     val modelWaitMs: Long,
+    /** The recording's average background noise (RMS), 0 when too short to measure. */
+    val noiseFloor: Float = 0f,
 ) {
+    /** A car, a street: cleanup thinks harder, and short text isn't typed as heard. */
+    val noisy: Boolean get() = noiseFloor >= PauseDetector.NOISY_FLOOR
+
     /** The chunk cut at stop: the one with the highest number. Null if there were no chunks. */
     fun finalChunk(): ChunkResult? = chunks.maxByOrNull { it.seq }
 
@@ -105,6 +110,7 @@ class WhisperSession(
                 rec.release()
             }
             val finished = pipeline.finish(FINISH_TIMEOUT_MS)
+            val noise = noiseLevel
             onDone(
                 WhisperOutcome(
                     text = pipeline.text(),
@@ -114,6 +120,7 @@ class WhisperSession(
                     stopToTextMs = now() - tappedAt,
                     duringRecording = duringRecording,
                     modelWaitMs = modelWaitNs.get() / 1_000_000,
+                    noiseFloor = noise,
                 ),
             )
         }, "wirl-stop").start()
@@ -136,6 +143,9 @@ class WhisperSession(
         }, "wirl-cancel").start()
     }
 
+    /** Written by the reader when it exits, read after it's joined. */
+    @Volatile private var noiseLevel = 0f
+
     private fun readLoop(rec: AudioRecord) {
         val frame = ShortArray(PauseDetector.SAMPLES_PER_FRAME)
         val detector = PauseDetector()
@@ -153,19 +163,34 @@ class WhisperSession(
             val loudness = PauseDetector.loudness(chunk, size, size + read)
             size += read
             if (detector.onFrame(loudness)) {
-                size = endChunk(chunk, size, detector)
+                size = endChunk(chunk, size, detector, detector.cutFrame())
             }
         }
         // Whatever is left when recording stops is the last chunk.
-        if (size > 0) endChunk(chunk, size, detector)
+        if (size > 0) endChunk(chunk, size, detector, Int.MAX_VALUE)
+        noiseLevel = detector.averageNoise()
     }
 
-    /** Sends the current chunk for transcription if it had speech. Returns the new size, which is 0. */
-    private fun endChunk(chunk: FloatArray, size: Int, detector: PauseDetector): Int {
+    /**
+     * Sends the chunk's first [cutFrame] frames for transcription if they had speech, and moves the rest (after a cut at
+     * the quietest moment) to the start of the next chunk. Returns the new size.
+     */
+    private fun endChunk(chunk: FloatArray, size: Int, detector: PauseDetector, cutFrame: Int): Int {
+        val frame = PauseDetector.SAMPLES_PER_FRAME
+        val cut = minOf(size, cutFrame.toLong().times(frame).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        val threshold = detector.threshold()
         val hadSpeech = detector.reset()
-        // Without the quiet at either end: Whisper invents sentences for silence.
-        if (hadSpeech) pipeline.submit(SilenceTrim.trim(chunk, size))
-        return 0
+        // Without the long quiet at either end: Whisper invents sentences for silence.
+        if (hadSpeech) pipeline.submit(SilenceTrim.trim(chunk, cut, threshold))
+        val rest = size - cut
+        if (rest <= 0) return 0
+        System.arraycopy(chunk, cut, chunk, 0, rest)
+        var f = 0
+        while (f < rest) {
+            detector.onFrame(PauseDetector.loudness(chunk, f, minOf(rest, f + frame)), heardBefore = true)
+            f += frame
+        }
+        return rest
     }
 
     private companion object {

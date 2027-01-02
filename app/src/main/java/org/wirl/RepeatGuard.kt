@@ -104,16 +104,18 @@ object RepeatGuard {
 
     /**
      * [chunks] without the sentence Whisper keeps inventing at chunk ends: when the last sentence of two or more chunks
-     * is the same short sentence, or nearly (most of their words shared, "That would weird them out." / "That will wear
-     * them out."), it comes out of every chunk it ends. A real sentence is rarely said twice at the end of a pause.
+     * is the same short sentence word for word, it comes out of every chunk it ends, along with near copies of it ("That
+     * will wear them out."). Two sentences that are merely alike, with no exact repeat, are both kept: they're real. A real sentence is rarely said twice at the end of a pause.
      */
     fun dropEchoes(chunks: List<String>): List<String> {
         val tails = chunks.map { lastSentence(it) }
         val echo = BooleanArray(chunks.size)
         for (i in chunks.indices) {
             val a = tails[i] ?: continue
-            val similar = chunks.indices.filter { j -> tails[j]?.let { alike(a, it) } == true }
-            if (similar.size >= MIN_ECHOES) similar.forEach { echo[it] = true }
+            // Only a sentence Whisper repeated word for word counts as invented; then its near copies go with it.
+            val same = chunks.indices.count { j -> tails[j]?.let { words(a) == words(it) } == true }
+            if (same < MIN_ECHOES) continue
+            chunks.indices.filter { j -> tails[j]?.let { alike(a, it) } == true }.forEach { echo[it] = true }
         }
         return chunks.mapIndexed { i, text ->
             if (!echo[i]) text else text.trimEnd().removeSuffix(tails[i]!!).trimEnd()
@@ -131,9 +133,12 @@ object RepeatGuard {
         return sentence.takeIf { words.size in 3..MAX_ECHO_WORDS }
     }
 
+    private fun words(s: String) = s.split(Regex("\\s+")).map(::norm).filter { it.isNotEmpty() }
+
+    /** Nearly the same sentence: most of their words shared, lengths within one ("That will wear them out."). */
     private fun alike(a: String, b: String): Boolean {
-        val wa = a.split(Regex("\\s+")).map(::norm).filter { it.isNotEmpty() }
-        val wb = b.split(Regex("\\s+")).map(::norm).filter { it.isNotEmpty() }
+        val wa = words(a)
+        val wb = words(b)
         if (wa == wb) return true
         val shared = wa.toSet().intersect(wb.toSet()).size
         return shared * 2 >= maxOf(wa.size, wb.size) + 1 && kotlin.math.abs(wa.size - wb.size) <= 1

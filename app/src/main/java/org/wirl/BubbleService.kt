@@ -243,6 +243,8 @@ class BubbleService : AccessibilityService() {
     private var whisperStopping = false
     /** Whisper's timing for the dictation in progress, set when its text is ready. */
     private var whisperTiming: WhisperTiming? = null
+    /** Whether the last on-phone recording was noisy (a car, a street): cleanup thinks harder. */
+    private var whisperNoisy = false
     /** Engine, model, and chunk lines for the current dictation's Diagnostics entry. */
     private var dictationDetails = ""
     /** When the user tapped stop, for the stop-to-insert timing. */
@@ -307,6 +309,7 @@ class BubbleService : AccessibilityService() {
         dictationDetails = ""
         stopTappedAt = 0L
         whisperTiming = null
+        whisperNoisy = false
         // Open the Claude connection and load the model while the user is still talking, so stop doesn't wait for them.
         ClaudeClient.warmUp()
         preloadWhisper()
@@ -616,6 +619,7 @@ class BubbleService : AccessibilityService() {
         whisper = null
         runCatching { stopService(Intent(this, DictationService::class.java)) }
         dictationDetails = DiagnosticsText.modelLines(dictationDetails, outcome)
+        whisperNoisy = outcome.noisy
         whisperTiming = outcome.timing(DiagnosticsText.stageName(SpeechModels.currentModel ?: prefs.whisperModel))
         if (outcome.text.isBlank()) {
             val failure = outcome.chunks.firstNotNullOfOrNull { it.error }
@@ -702,7 +706,7 @@ class BubbleService : AccessibilityService() {
         job = scope.launch {
             // The text is inserted only after Claude has answered.
             // The same decision as the Wirl keyboard: typed as heard, cleaned up, or the spoken words when Claude answered.
-            val result = DictationCleanup.run(this@BubbleService, spoken, finish.alternatives, dictationMode, fromOnPhoneModel = whisperTiming != null)
+            val result = DictationCleanup.run(this@BubbleService, spoken, finish.alternatives, dictationMode, fromOnPhoneModel = whisperTiming != null, noisy = whisperNoisy)
             val cleaned = result.cleaned
             val claude = result.claude
             // Cancelled while Claude was answering (turned off, or the bubble was reset): insert nothing.

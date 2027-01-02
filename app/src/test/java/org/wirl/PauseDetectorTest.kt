@@ -101,4 +101,42 @@ class PauseDetectorTest {
         }
         assertEquals("the first pause that counts is at five seconds", 166, firstEnd)
     }
+
+    @Test fun carNoiseIsNotSpeechAndPausesAreFoundAboveIt() {
+        val detector = PauseDetector(minSilenceFrames = 20)
+        // Two seconds of steady hum above the fixed 0.01 level, with no voice.
+        repeat(66) { detector.onFrame(0.02f) }
+        assertTrue("speech must now be clearly louder than the hum", detector.threshold() >= 0.05f)
+        assertFalse("hum alone isn't speech", detector.reset())
+        // A voice over the hum, then a pause back to the hum, ends the chunk at the pause.
+        var ended = -1
+        for (f in 0 until 400) {
+            val loud = if (f < 200) (if (f % 10 == 0) 0.02f else 0.12f) else 0.02f
+            if (detector.onFrame(loud) && ended < 0) ended = f
+        }
+        assertTrue("the pause after the voice is found, not the 20 s limit", ended in 200..240)
+        assertTrue(detector.averageNoise() >= PauseDetector.NOISY_FLOOR)
+    }
+
+    @Test fun aQuietRoomKeepsTheFixedThreshold() {
+        val detector = PauseDetector()
+        repeat(100) { detector.onFrame(0.001f) }
+        assertEquals(PauseDetector.DEFAULT_THRESHOLD, detector.threshold())
+        assertTrue(detector.averageNoise() < PauseDetector.NOISY_FLOOR)
+    }
+
+    @Test fun aShortTailThatIsMostlyNoiseIsNotSpeech() {
+        val detector = PauseDetector(minSpeechFrames = 6)
+        // 1.2 s: seven loud frames (a thump, a breath) in forty.
+        repeat(40) { detector.onFrame(if (it < 7) 0.03f else 0.001f) }
+        assertFalse(detector.reset())
+    }
+
+    @Test fun aForcedCutFallsAtTheQuietestMoment() {
+        val detector = PauseDetector(maxFrames = 300, minSilenceFrames = 1000, softPauseFrames = 1000)
+        var ended = false
+        for (f in 0 until 300) ended = detector.onFrame(if (f == 250) 0.011f else 0.1f)
+        assertTrue(ended)
+        assertEquals("cut just after the quietest frame", 251, detector.cutFrame())
+    }
 }

@@ -841,7 +841,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         }
         if (asking) return runAsk(spoken, engine, modelTiming, soundLines)
         job = scope.launch {
-            val result = DictationCleanup.run(this@WirlKeyboardService, spoken, emptyList(), used.language.cleanupMode, fromOnPhoneModel = true)
+            val result = DictationCleanup.run(this@WirlKeyboardService, spoken, emptyList(), used.language.cleanupMode, fromOnPhoneModel = true, noisy = outcome.noisy)
             // Discarded while Claude was answering (keyboard closed, moved to another field): type nothing.
             ensureActive()
             val chosen = result.outcome

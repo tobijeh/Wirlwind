@@ -69,9 +69,14 @@ class RepeatGuardTest {
         assertEquals(chunks, RepeatGuard.dropEchoes(chunks))
     }
 
+    @Test fun keepsRealSentencesThatAreOnlyAlike() {
+        val chunks = listOf("We should start. I want to do it.", "Then the rest. I need to do it.", "And that's all.")
+        assertEquals(chunks, RepeatGuard.dropEchoes(chunks))
+    }
+
     @Test fun capsTextForTheChunkLength() {
         assertEquals(32, WhisperAudioContext.maxTokensFor(16_000))
-        assertEquals(96, WhisperAudioContext.maxTokensFor(16_000 * 10))
+        assertEquals(136, WhisperAudioContext.maxTokensFor(16_000 * 10))
     }
 
     @Test fun trimsTheQuietAtBothEnds() {
