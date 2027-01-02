@@ -131,7 +131,6 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         page = KeyboardPage.LETTERS
         emojiShown = false
         clipPageShown = false
-        attachPageShown = false
         shift.follow(capsMode())
         lastFix = null
         prepareSpeller()
@@ -177,10 +176,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     private fun render() {
         val v = view ?: return
-        if (attachPageShown) {
-            v.showAttach(recentPhotos(), ClipScreenshots.allowed(this))
-        } else if (clipPageShown) {
-            v.showClipboard(clipPage(), ClipScreenshots.allowed(this))
+        if (clipPageShown) {
+            v.showClipboard(clipPage(), ClipScreenshots.allowed(this), recentPhotos())
         } else if (emojiShown) {
             v.showEmoji(prefs.recentEmoji)
         } else {
@@ -390,7 +387,6 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     /** The clipboard button: opens the clipboard page (or closes it, back to the keys). */
     override fun onClipboardTap() {
         clipPageShown = !clipPageShown
-        attachPageShown = false
         emojiShown = false
         if (clipPageShown) captureClip()
         render()
@@ -428,8 +424,6 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     // --- Photos for Ask (Ask's photo button) -----------------------------------------------------
 
-    /** Whether the photos page is showing in place of the keys. */
-    private var attachPageShown = false
     /** The photo attached to the next Ask, if any. Photos aren't part of the clipboard: only an attached one is sent. */
     private var attachedPhoto: ClipEntry? = null
     /** The newest photo already attached, used or removed: it isn't suggested again. */
@@ -440,16 +434,10 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     private fun recentPhotos(): List<ClipEntry> =
         ClipScreenshots.recent(this, System.currentTimeMillis() - ClipHistory.SCREENSHOT_WINDOW_MS, limit = PHOTO_PAGE_COUNT, photos = true)
 
-    override fun onAttachTap() {
-        attachPageShown = !attachPageShown
-        clipPageShown = false
-        emojiShown = false
-        render()
-    }
-
     override fun onAttachPick(entry: ClipEntry) {
         attachPhoto(entry)
-        attachPageShown = false
+        // Attached from the clipboard page's photo row: back to the keys, ready to Ask.
+        clipPageShown = false
         render()
     }
 
