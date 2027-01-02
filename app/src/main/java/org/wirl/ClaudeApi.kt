@@ -47,8 +47,9 @@ class ClaudeApi(
         systemPrompt: String,
         userTurn: String,
         images: List<AskScreenshot.Image> = emptyList(),
+        effort: String = ASK_EFFORT,
         onTiming: (ClaudeCallTiming) -> Unit = {},
-    ): String = send(apiKey, editRequestBody(systemPrompt, userTurn, images), editClient, onTiming) { parseEditResponse(it) }
+    ): String = send(apiKey, editRequestBody(systemPrompt, userTurn, images, effort), editClient, { onTiming(it.copy(effort = effort)) }) { parseEditResponse(it) }
 
     private val editClient: OkHttpClient by lazy {
         client.newBuilder().callTimeout(EDIT_TIMEOUT_S, TimeUnit.SECONDS).readTimeout(EDIT_TIMEOUT_S, TimeUnit.SECONDS).build()
@@ -170,6 +171,15 @@ class ClaudeApi(
         /** Cleanup's usual effort. */
         const val EFFORT = "low"
 
+        /**
+         * Ask's effort. Its instructions are harder than cleanup (spoken, often misheard, about text or a photo), so it
+         * thinks more than cleanup does (the owner's call).
+         */
+        const val ASK_EFFORT = "medium"
+
+        /** When Ask's first try comes back unclear, it asks once more at this effort before giving up. */
+        const val ASK_RETRY_EFFORT = "high"
+
         /** A noisy recording (a car, a street) makes more mistakes to untangle: cleanup thinks harder. */
         const val NOISY_EFFORT = "medium"
 
@@ -185,7 +195,7 @@ class ClaudeApi(
             .toString()
 
         /** An Ask Claude request: the same model and thinking as cleanup, more room for the reply. */
-        fun editRequestBody(systemPrompt: String, userTurn: String, images: List<AskScreenshot.Image> = emptyList()): String {
+        fun editRequestBody(systemPrompt: String, userTurn: String, images: List<AskScreenshot.Image> = emptyList(), effort: String = ASK_EFFORT): String {
             // With clipboard pictures, they go first, newest first, and the instruction after them, in one user turn.
             val content: Any = if (images.isEmpty()) {
                 userTurn
@@ -206,7 +216,7 @@ class ClaudeApi(
                 .put("model", MODEL)
                 .put("max_tokens", EDIT_MAX_TOKENS)
                 .put("thinking", JSONObject().put("type", "adaptive"))
-                .put("output_config", JSONObject().put("effort", "low"))
+                .put("output_config", JSONObject().put("effort", effort))
                 .put("system", systemPrompt)
                 .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
                 .toString()

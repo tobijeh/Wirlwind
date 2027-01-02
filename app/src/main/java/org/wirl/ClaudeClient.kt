@@ -70,7 +70,12 @@ object ClaudeClient {
         }
         if (key.isBlank()) throw CleanupException("Add your API key in Wirl")
         val system = EditPrompt.build(prefs.styleNotes, DictionaryRepository.get(context).entries.value, text, instruction)
-        ClaudeApi().edit(key, system, EditPrompt.userTurn(instruction, text, part, images.size, clipboard, photo != null), listOfNotNull(photo) + images, onTiming)
+        val turn = EditPrompt.userTurn(instruction, text, part, images.size, clipboard, photo != null)
+        val pictures = listOfNotNull(photo) + images
+        val first = ClaudeApi().edit(key, system, turn, pictures, ClaudeApi.ASK_EFFORT, onTiming)
+        // Not sure what was meant: think harder once before the Ask pill says "Unclear".
+        if (!EditPrompt.isUnclear(first, instruction, text)) first
+        else ClaudeApi().edit(key, system, turn, pictures, ClaudeApi.ASK_RETRY_EFFORT, onTiming)
     }
 
     /** Opens the connection to Claude in the background, so the first dictation doesn't pay for the handshake. */

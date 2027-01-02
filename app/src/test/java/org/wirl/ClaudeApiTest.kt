@@ -216,6 +216,11 @@ class ClaudeApiTest {
         assertEquals("low", body.getJSONObject("output_config").getString("effort"))
     }
 
+    @Test fun askThinksHarderThanCleanupAndCanAskAtHigh() {
+        assertEquals("medium", org.json.JSONObject(ClaudeApi.editRequestBody("s", "t")).getJSONObject("output_config").getString("effort"))
+        assertEquals("high", org.json.JSONObject(ClaudeApi.editRequestBody("s", "t", effort = ClaudeApi.ASK_RETRY_EFFORT)).getJSONObject("output_config").getString("effort"))
+    }
+
     @Test fun askClaudeSendsTheInstructionAndTextWithMoreRoom() = runBlocking<Unit> {
         reply(200, textReply("Hi Sam,\\n\\nSee you at 5.\\n\\nThanks"))
         val turn = EditPrompt.userTurn("make this an email", "see you at 5", part = false)
@@ -226,7 +231,7 @@ class ClaudeApiTest {
         assertEquals("claude-haiku-5-5", body.getString("model"))
         assertEquals(ClaudeApi.EDIT_MAX_TOKENS, body.getInt("max_tokens"))
         assertEquals("adaptive", body.getJSONObject("thinking").getString("type"))
-        assertEquals("low", body.getJSONObject("output_config").getString("effort"))
+        assertEquals("medium", body.getJSONObject("output_config").getString("effort"))
         assertEquals("EDIT SYSTEM", body.getString("system"))
         val content = body.getJSONArray("messages").getJSONObject(0).getString("content")
         assertEquals(turn, content)

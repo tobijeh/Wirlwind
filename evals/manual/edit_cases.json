@@ -210,5 +210,29 @@
     "instruction": "this should be a question",
     "text": "are you coming tonight",
     "expected": "'Are you coming tonight?' (question mark added; capitalizing the first letter is fine). No other changes."
+  },
+  {
+    "id": "make-word-bold",
+    "instruction": "make Thursday bold",
+    "text": "The meeting is on Thursday at 3.",
+    "expected": "'The meeting is on <b>Thursday</b> at 3.' Only Thursday wrapped in <b> tags; no asterisks, nothing else changed."
+  },
+  {
+    "id": "italicize-and-underline",
+    "instruction": "italicize budget and underline Sam",
+    "text": "Bring the budget and tell Sam.",
+    "expected": "'Bring the <i>budget</i> and tell <u>Sam</u>.' Exactly those tags around exactly those words; nothing else changed."
+  },
+  {
+    "id": "keep-existing-formatting",
+    "instruction": "fix the typo",
+    "text": "The <b>deadline</b> is tomorow.",
+    "expected": "'The <b>deadline</b> is tomorrow.' The typo fixed and the existing <b> tags kept exactly."
+  },
+  {
+    "id": "remove-bold",
+    "instruction": "take the bold off",
+    "text": "The <b>deadline</b> is tomorrow.",
+    "expected": "'The deadline is tomorrow.' The <b> tags removed, words unchanged."
   }
 ]
