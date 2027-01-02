@@ -891,6 +891,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         showCards(rows)
     }
 
+    private fun carouselHeightDp() = carouselDpFor(keyHeightDp)
+
     private fun showCards(rows: List<ClipRow>) {
         stopRepeat()
         hidePreview()
@@ -989,7 +991,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     strip.removeAllViews()
                     row.entries.forEach { entry ->
                         val card = FrameLayout(context)
-                        strip.addView(card, LayoutParams(dp(CAROUSEL_W_DP), dp(CAROUSEL_H_DP)).apply { marginEnd = dp(6f) })
+                        strip.addView(card, LayoutParams(dp(CAROUSEL_W_DP), dp(carouselHeightDp())).apply { marginEnd = dp(6f) })
                         bindCard(card, entry) { notifyItemChanged(holder.bindingAdapterPosition) }
                     }
                 }
@@ -1432,7 +1434,16 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         const val CLIP_CARD_DP = 84f
         /** The clipboard carousel's cards: tall, so screenshots fit, and narrow, so two and a bit show at once. */
         const val CAROUSEL_W_DP = 96f
-        const val CAROUSEL_H_DP = 120f
+        /** The clipboard cards' tallest and shortest: they fill what the page leaves, between these. */
+        const val CAROUSEL_MAX_DP = 150f
+        const val CAROUSEL_MIN_DP = 72f
+        /**
+         * Everything on the clipboard page but the cards: two section lines (about 30 dp each), the cards' bottom gap and the
+         * photo row with its gap.
+         */
+        const val CLIP_PAGE_FIXED_DP = 2 * 30f + 4f + (PHOTO_THUMB_DP + 10f)
+        /** How tall the clipboard cards are for keys [keyDp] tall, so the clipboard and the photo row both fit the page. */
+        fun carouselDpFor(keyDp: Float) = (keysAreaDp(keyDp) - CLIP_PAGE_FIXED_DP).coerceIn(CAROUSEL_MIN_DP, CAROUSEL_MAX_DP)
 
         /** The space drawn around each key. It still belongs to the key, so taps in it count. */
         const val KEY_GAP_DP = 3f
