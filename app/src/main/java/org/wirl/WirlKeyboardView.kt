@@ -301,8 +301,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         say.root.setOnTouchListener(PillTouch(forSay = true))
         ask.root.setOnTouchListener(PillTouch(forSay = false))
         // For TalkBack and switch access, which click rather than touch: a click starts or sends.
-        say.root.setOnClickListener { listener.onWirlTap() }
-        ask.root.setOnClickListener { listener.onAskTap() }
+        say.root.setOnClickListener { if (!say.off) listener.onWirlTap() }
+        ask.root.setOnClickListener { if (!ask.off) listener.onAskTap() }
         // The badge hangs off Say's top-right corner.
         wirlBox.clipChildren = false
         wirlBox.addView(sayPill, FrameLayout.LayoutParams(pillW, size, Gravity.CENTER_VERTICAL or Gravity.START))
@@ -352,8 +352,12 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     fun setWirlState(state: BubbleView.State) {
         val (active, other) = if (askActive) ask to say else say to ask
         active.setState(state)
+        active.setOff(false)
         other.setState(BubbleView.State.IDLE)
-        other.root.alpha = if (state == BubbleView.State.IDLE || state == BubbleView.State.DONE) other.restingAlpha() else 0.45f
+        // While one pill listens or works, the other is off: greyed out, and a tap on it does nothing.
+        val busy = state == BubbleView.State.RECORDING || state == BubbleView.State.BUSY
+        other.setOff(busy)
+        other.root.alpha = if (busy) OFF_ALPHA else other.restingAlpha()
         active.root.alpha = 1f
     }
 
@@ -1210,6 +1214,22 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             private set
         var available = true
 
+        /** Off while the other pill listens or works: grey, and taps do nothing. */
+        var off = false
+            private set
+
+        fun setOff(value: Boolean) {
+            off = value
+            if (state != BubbleView.State.IDLE) return
+            fill.setColor(color(if (off) R.color.keyboard_key_function else idleColor))
+            glyph.imageTintList = when {
+                off -> ColorStateList.valueOf(color(R.color.settings_text_secondary))
+                idleTint != null -> ColorStateList.valueOf(color(idleTint))
+                else -> null
+            }
+            label.setTextColor(color(if (off) R.color.settings_text_secondary else android.R.color.white))
+        }
+
         init {
             root.orientation = HORIZONTAL
             root.gravity = Gravity.CENTER
@@ -1305,12 +1325,18 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         private var wasRecording = false
         private var pressed: View? = null
 
-        private fun toggle() = if (forSay) listener.onWirlTap() else listener.onAskTap()
+        private fun pill() = if (forSay) say else ask
+
+        private fun toggle() {
+            if (pill().off) return
+            if (forSay) listener.onWirlTap() else listener.onAskTap()
+        }
 
         private val startHold = Runnable {
             val v = pressed ?: return@Runnable
             if (moved || swiped || recording) return@Runnable
             v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            if (pill().off) return@Runnable
             if (!forSay && askHoldCleans) {
                 // Holding Ask cleans up the text box; letting go does nothing more.
                 cleaned = true
@@ -1426,6 +1452,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
         /** One breath of the listening pill, light to deep purple (and back). */
         const val PULSE_MS = 650L
+
+        /** The other pill while one listens or works. */
+        const val OFF_ALPHA = 0.6f
 
         /** How much the listening pill swells at the top of each breath. */
         const val PULSE_SWELL = 0.05f
