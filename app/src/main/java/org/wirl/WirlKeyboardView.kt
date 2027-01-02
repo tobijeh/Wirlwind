@@ -872,16 +872,26 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
      */
     fun showClipboard(page: ClipHistory.Page, screenshotsAllowed: Boolean, photos: List<ClipEntry> = emptyList()) {
         val rows = mutableListOf<ClipRow>()
-        // The clipboard first, under its own heading, with a short note: Ask can use anything in it.
+        // Two sections built the same way: a heading, one line with a small Ask chip saying how Ask uses it, then the row.
+        // The clipboard first: a tap pastes into the text box, and Ask can use anything in it too.
         rows += ClipRow.Header(context.getString(R.string.keyboard_clipboard_title))
-        rows += ClipRow.AskTip
+        rows += ClipRow.AskTip(
+            before = context.getString(R.string.keyboard_clipboard_paste_tip),
+            after = context.getString(R.string.keyboard_clipboard_ask_tip),
+        )
         // The clipboard runs sideways, like a carousel: tall cards fit screenshots (which are tall), and copied text wraps.
         if (page.isEmpty) rows += ClipRow.Note(context.getString(R.string.keyboard_clipboard_empty))
         // Pinned items follow the recent ones in the same row, each marked with its pin.
         if (!page.isEmpty) rows += ClipRow.Carousel(page.recent + page.pinned)
         // Then a smaller row of recent photos to attach for Ask (photos aren't part of the clipboard). Without the photos
         // permission, one card offers it for both photos and screenshots.
-        if (screenshotsAllowed) rows += ClipRow.Photos(photos) else rows += ClipRow.Allow
+        rows += ClipRow.Header(context.getString(R.string.keyboard_photos_title))
+        if (screenshotsAllowed) {
+            rows += ClipRow.AskTip(before = context.getString(R.string.keyboard_photos_tip), after = null)
+            rows += if (photos.isEmpty()) ClipRow.Note(context.getString(R.string.keyboard_attach_empty)) else ClipRow.Photos(photos)
+        } else {
+            rows += ClipRow.Allow
+        }
         showCards(rows)
     }
 
@@ -906,8 +916,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         data class Note(val text: String) : ClipRow
         data class Card(val entry: ClipEntry) : ClipRow
         data object Allow : ClipRow
-        /** The clipboard page's note on how Ask uses what's here. */
-        data object AskTip : ClipRow
+        /** A section's one line on how Ask uses it: [before], a small Ask chip, then [after]. */
+        data class AskTip(val before: String?, val after: String?) : ClipRow
         /** The clipboard page's top row: recent photos, a tap attaches one for Ask. */
         data class Photos(val photos: List<ClipEntry>) : ClipRow
         /** Clipboard cards in a row that scrolls sideways. */
@@ -920,7 +930,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             is ClipRow.Note -> 1
             is ClipRow.Card -> 2
             ClipRow.Allow -> 3
-            ClipRow.AskTip -> 4
+            is ClipRow.AskTip -> 4
             is ClipRow.Photos -> 5
             is ClipRow.Carousel -> 6
         }
@@ -935,22 +945,27 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
                     isAllCaps = true
                     letterSpacing = 0.06f
-                    setPadding(dp(8f), dp(8f), dp(8f), dp(4f))
+                    setPadding(dp(SECTION_INSET_DP), dp(8f), dp(SECTION_INSET_DP), dp(3f))
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 }
                 1 -> TextView(parent.context).apply {
                     setTextColor(color(R.color.settings_text_secondary))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    setPadding(dp(8f), dp(6f), dp(8f), dp(10f))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    setPadding(dp(SECTION_INSET_DP), 0, dp(SECTION_INSET_DP), dp(8f))
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 }
                 3 -> allowCard(parent)
-                4 -> askTip(parent)
+                4 -> LinearLayout(parent.context).apply {
+                    orientation = HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(SECTION_INSET_DP), 0, dp(SECTION_INSET_DP), dp(8f))
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
                 6 -> android.widget.HorizontalScrollView(parent.context).apply {
                     isHorizontalScrollBarEnabled = false
                     clipToPadding = false
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                    addView(LinearLayout(parent.context).apply { orientation = HORIZONTAL; setPadding(dp(3f), dp(3f), dp(3f), dp(6f)) })
+                    addView(LinearLayout(parent.context).apply { orientation = HORIZONTAL; setPadding(dp(SECTION_INSET_DP), 0, dp(SECTION_INSET_DP), dp(4f)) })
                 }
                 5 -> LinearLayout(parent.context).apply {
                     orientation = VERTICAL
@@ -970,7 +985,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 is ClipRow.Header -> (holder.itemView as TextView).text = row.text
                 is ClipRow.Note -> (holder.itemView as TextView).text = row.text
                 is ClipRow.Card -> bindCard(holder.itemView as FrameLayout, row.entry) { notifyItemChanged(holder.bindingAdapterPosition) }
-                ClipRow.Allow, ClipRow.AskTip -> Unit
+                ClipRow.Allow -> Unit
+                is ClipRow.AskTip -> bindTip(holder.itemView as LinearLayout, row)
                 is ClipRow.Photos -> bindPhotos(holder.itemView as LinearLayout, row.photos)
                 is ClipRow.Carousel -> {
                     val strip = (holder.itemView as ViewGroup).getChildAt(0) as LinearLayout
@@ -984,28 +1000,10 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             }
         }
 
-        /** The photo row: a small heading, then recent photos in a row that scrolls sideways (a tap attaches one for Ask). */
+        /** The photo row: recent photos in a row that scrolls sideways (a tap attaches one for Ask). */
         private fun bindPhotos(box: LinearLayout, photos: List<ClipEntry>) {
             box.removeAllViews()
-            box.addView(TextView(context).apply {
-                text = context.getString(R.string.keyboard_attach_photos)
-                setTextColor(color(R.color.settings_text_secondary))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                isAllCaps = true
-                letterSpacing = 0.06f
-                setPadding(dp(8f), dp(6f), dp(8f), dp(4f))
-            })
-            if (photos.isEmpty()) {
-                box.addView(TextView(context).apply {
-                    text = context.getString(R.string.keyboard_attach_empty)
-                    setTextColor(color(R.color.settings_text_secondary))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                    setPadding(dp(8f), 0, dp(8f), dp(6f))
-                })
-                return
-            }
-            val row = LinearLayout(context).apply { orientation = HORIZONTAL; setPadding(dp(3f), 0, dp(3f), dp(4f)) }
+            val row = LinearLayout(context).apply { orientation = HORIZONTAL; setPadding(dp(SECTION_INSET_DP), 0, dp(SECTION_INSET_DP), dp(10f)) }
             photos.forEach { entry ->
                 val picture = ImageView(context).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
@@ -1027,22 +1025,35 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             })
         }
 
-        /** Ask's icon and one line on how Ask uses the clipboard. */
-        private fun askTip(parent: ViewGroup): View = LinearLayout(parent.context).apply {
+        /** A section's note: text, with a small Ask chip (its icon and word, as on the pill) where the note names Ask. */
+        private fun bindTip(line: LinearLayout, tip: ClipRow.AskTip) {
+            line.removeAllViews()
+            fun words(text: String) = TextView(context).apply {
+                this.text = text
+                setTextColor(color(R.color.settings_text_secondary))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            }
+            tip.before?.let { line.addView(words(it), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(5f) }) }
+            line.addView(askChip())
+            tip.after?.let { line.addView(words(it), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5f) }) }
+        }
+
+        /** A small copy of the Ask pill: the cloud and "Ask" on the pill's grey, so the note plainly means that button. */
+        private fun askChip(): View = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8f), 0, dp(8f), dp(6f))
-            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            background = rounded(R.color.keyboard_key_function, 6f)
+            setPadding(dp(6f), dp(2f), dp(7f), dp(2f))
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             addView(ImageView(context).apply {
                 setImageResource(R.drawable.ic_keyboard_ask)
                 imageTintList = ColorStateList.valueOf(color(R.color.settings_accent))
-                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LayoutParams(dp(14f), dp(14f)).apply { marginEnd = dp(6f) })
+            }, LayoutParams(dp(14f), dp(14f)).apply { marginEnd = dp(3f) })
             addView(TextView(context).apply {
-                text = context.getString(R.string.keyboard_clipboard_ask_tip)
-                setTextColor(color(R.color.settings_text_secondary))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+                text = context.getString(R.string.keyboard_ask)
+                setTextColor(color(R.color.white))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            })
         }
 
         private fun allowCard(parent: ViewGroup): View = LinearLayout(parent.context).apply {
@@ -1095,7 +1106,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     setTextColor(color(R.color.keyboard_key_text))
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                     // Tall cards: copied text wraps down the card.
-                    maxLines = 6
+                    maxLines = 4
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
                 }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -1385,6 +1396,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         const val STRIP_ICON_W_DP = 32f
         /** The photo row's pictures on the clipboard page: small squares, so the clipboard stays the main thing. */
         const val PHOTO_THUMB_DP = 52f
+        /** The clipboard page's left and right inset, shared by headings, notes and rows so they line up. */
+        const val SECTION_INSET_DP = 10f
 
         /** Ask and Say are the same pill: this wide, [BUTTON_DP] tall, [PILL_GAP_DP] apart. */
         const val PILL_W_DP = 72f
@@ -1417,7 +1430,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         const val CLIP_CARD_DP = 84f
         /** The clipboard carousel's cards: tall, so screenshots fit, and narrow, so two and a bit show at once. */
         const val CAROUSEL_W_DP = 96f
-        const val CAROUSEL_H_DP = 128f
+        const val CAROUSEL_H_DP = 96f
 
         /** The space drawn around each key. It still belongs to the key, so taps in it count. */
         const val KEY_GAP_DP = 3f
