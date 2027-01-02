@@ -874,7 +874,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
      */
     fun showClipboard(page: ClipHistory.Page, screenshotsAllowed: Boolean) {
         attachMode = false
-        val rows = mutableListOf<ClipRow>()
+        // A short note at the top: Ask can use anything on this page.
+        val rows = mutableListOf<ClipRow>(ClipRow.AskTip)
         if (page.isEmpty) rows += ClipRow.Note(context.getString(R.string.keyboard_clipboard_empty))
         page.recent.forEach { rows += ClipRow.Card(it) }
         if (!screenshotsAllowed) rows += ClipRow.Allow
@@ -922,6 +923,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         data class Note(val text: String) : ClipRow
         data class Card(val entry: ClipEntry) : ClipRow
         data object Allow : ClipRow
+        /** The clipboard page's note on how Ask uses what's here. */
+        data object AskTip : ClipRow
     }
 
     private inner class ClipAdapter(val rows: List<ClipRow>) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -930,6 +933,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             is ClipRow.Note -> 1
             is ClipRow.Card -> 2
             ClipRow.Allow -> 3
+            ClipRow.AskTip -> 4
         }
 
         override fun getItemCount(): Int = rows.size
@@ -952,6 +956,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 }
                 3 -> allowCard(parent)
+                4 -> askTip(parent)
                 else -> FrameLayout(parent.context).apply {
                     layoutParams = ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(CLIP_CARD_DP)).apply {
                         setMargins(dp(3f), dp(3f), dp(3f), dp(3f))
@@ -966,8 +971,30 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 is ClipRow.Header -> (holder.itemView as TextView).text = row.text
                 is ClipRow.Note -> (holder.itemView as TextView).text = row.text
                 is ClipRow.Card -> bindCard(holder.itemView as FrameLayout, row.entry) { notifyItemChanged(holder.bindingAdapterPosition) }
-                ClipRow.Allow -> Unit
+                ClipRow.Allow, ClipRow.AskTip -> Unit
             }
+        }
+
+        /** Ask's sparkle and one line on how Ask uses the clipboard, on a soft card. */
+        private fun askTip(parent: ViewGroup): View = LinearLayout(parent.context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(R.color.keyboard_key, 12f)
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            layoutParams = ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(dp(3f), dp(4f), dp(3f), dp(6f))
+            }
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_keyboard_ask)
+                imageTintList = ColorStateList.valueOf(color(R.color.settings_accent))
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LayoutParams(dp(18f), dp(18f)).apply { marginEnd = dp(10f) })
+            addView(TextView(context).apply {
+                text = context.getString(R.string.keyboard_clipboard_ask_tip)
+                setTextColor(color(R.color.settings_text_secondary))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setLineSpacing(0f, 1.15f)
+            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         }
 
         private fun allowCard(parent: ViewGroup): View = LinearLayout(parent.context).apply {
