@@ -103,6 +103,11 @@ class EditPromptTest {
         assertFalse(EditPrompt.isUnclear("- Make it shorter.\n- Make the heading bolded.\n- Underline this word.", instruction, text))
         // Words the user's own text or instruction has don't count.
         assertFalse(EditPrompt.isUnclear("Tell the user the meeting moved. It's tomorrow.", "fix the typos", "Tell the user the meeting moved. Its tomorow."))
+        // Real messages that happen to use such words are typed.
+        assertFalse(EditPrompt.isUnclear("Hi,\n\nHere is the report you asked for. Do you want me to pick you up at 5?\n\nThanks", "turn this into an email", "report attached, offer to pick them up at 5"))
+        assertFalse(EditPrompt.isUnclear("Hi Sam,\n\nCould you clarify the budget numbers?", "turn this into an email", "ask sam about the budget"))
+        assertTrue(EditPrompt.isUnclear("Here's the revised text:\n\nMeet at 5.", "fix it", "meet at 5"))
+        assertTrue(EditPrompt.isUnclear("I'm not sure what you mean by the purple one.", "the purple one", "Meet at 5."))
         assertTrue("the prompt tells Claude how to say it", EditPrompt.CORE.contains("reply with <unclear/> followed by a few words"))
     }
 
