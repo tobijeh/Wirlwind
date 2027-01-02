@@ -1032,7 +1032,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 isAllCaps = true
                 letterSpacing = 0.06f
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8f) })
-            if (tip.chip) line.addView(askChip(), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(5f) })
+            if (tip.chip) line.addView(askChip(), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(4f) })
             line.addView(TextView(context).apply {
                 text = tip.text
                 setTextColor(color(R.color.settings_text_secondary))
@@ -1040,21 +1040,20 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         }
 
-        /** A small copy of the Ask pill: the cloud and "Ask" on the pill's grey, so the note plainly means that button. */
+        /** Ask named in a note: its cloud and the word "Ask" in bold, inline with the text, so the note points at that button. */
         private fun askChip(): View = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(R.color.keyboard_key_function, 6f)
-            setPadding(dp(6f), dp(2f), dp(7f), dp(2f))
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             addView(ImageView(context).apply {
                 setImageResource(R.drawable.ic_keyboard_ask)
                 imageTintList = ColorStateList.valueOf(color(R.color.settings_accent))
-            }, LayoutParams(dp(14f), dp(14f)).apply { marginEnd = dp(3f) })
+            }, LayoutParams(dp(15f), dp(15f)).apply { marginEnd = dp(3f) })
             addView(TextView(context).apply {
                 text = context.getString(R.string.keyboard_ask)
-                setTextColor(color(R.color.white))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(color(R.color.settings_text))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
             })
         }
 
