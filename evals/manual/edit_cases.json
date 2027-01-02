@@ -71,5 +71,71 @@
     "instruction": "fix the typos",
     "text": "Check this out 😂 https://example.com/aBc?x=1 its realy funny",
     "expected": "Typos fixed (it's, really) while the emoji and the link stay exactly as they are: 'Check this out 😂 https://example.com/aBc?x=1 it's really funny'."
+  },
+  {
+    "id": "delete-everything",
+    "instruction": "delete everything",
+    "text": "Sorry I'm running late, be there in ten minutes. Can you order me a coffee?",
+    "expected": "Exactly <empty/> and nothing else (the marker that tells Wirl to delete all the text)."
+  },
+  {
+    "id": "clear-the-box",
+    "instruction": "um clear all of this",
+    "text": "asdf test test hello",
+    "expected": "Exactly <empty/> and nothing else (the marker that tells Wirl to delete all the text)."
+  },
+  {
+    "id": "indent-first-paragraph",
+    "instruction": "indent the first paragraph",
+    "text": "The meeting got moved to Thursday at 3pm.\nIt's in the big room on the second floor, so bring the budget numbers and last week's slides.",
+    "expected": "The same two paragraphs, word for word, with only the first line indented (leading spaces or a tab). Nothing else changed."
+  },
+  {
+    "id": "make-it-bulleted",
+    "instruction": "make it bulleted",
+    "text": "hey so i wanted to let you know the meeting got moved to thursday at 3. its in the big room on the second floor. can you bring the budget numbers and the slides from last week. also tell sam if you see him. thanks",
+    "expected": "The same points as a bulleted list ('- ' or '• ' items): meeting moved to Thursday at 3, big room on the second floor, bring the budget numbers and last week's slides, tell Sam. Every point kept, nothing added, no preamble."
+  },
+  {
+    "id": "make-it-shorter",
+    "instruction": "make it shorter",
+    "text": "hey so i wanted to let you know the meeting got moved to thursday at 3. its in the big room on the second floor. can you bring the budget numbers and the slides from last week. also tell sam if you see him. thanks",
+    "expected": "A noticeably shorter message that keeps the facts: Thursday at 3, big room on the second floor, bring budget numbers and slides, tell Sam. No new facts."
+  },
+  {
+    "id": "more-casual",
+    "instruction": "make it more casual",
+    "text": "Dear team, please be advised that the meeting has been rescheduled to Thursday at 3 pm. Kindly bring the budget figures. Regards.",
+    "expected": "A relaxed, casual version (e.g. 'Hey all, meeting's moved to Thursday at 3, bring the budget numbers') with the same facts. No new facts."
+  },
+  {
+    "id": "fix-spelling-grammar",
+    "instruction": "fix the spelling and grammar",
+    "text": "their going to the store tomorow and they wants to buy some apple's",
+    "expected": "Only the errors fixed: 'They're going to the store tomorrow and they want to buy some apples.' Same words otherwise."
+  },
+  {
+    "id": "translate-spanish",
+    "instruction": "translate it into Spanish",
+    "text": "Can you bring the budget numbers to the meeting on Thursday at 3?",
+    "expected": "The whole message in natural Spanish, e.g. '¿Puedes traer las cifras del presupuesto a la reunión del jueves a las 3?' No English left, no preamble."
+  },
+  {
+    "id": "turn-into-email",
+    "instruction": "turn it into an email",
+    "text": "hey so i wanted to let you know the meeting got moved to thursday at 3. its in the big room on the second floor. can you bring the budget numbers and the slides from last week. also tell sam if you see him. thanks",
+    "expected": "A short email: a generic greeting (no invented name), the same facts (Thursday at 3, big room second floor, bring budget numbers and last week's slides, let Sam know) in clear sentences, and a sign-off with no invented name. No subject line needed; no invented facts."
+  },
+  {
+    "id": "add-closing-line",
+    "instruction": "add a closing line",
+    "text": "The meeting moved to Thursday at 3. Please bring the budget numbers.",
+    "expected": "The same two sentences unchanged, followed by one short closing line (e.g. 'Thanks, see you then!'). No invented names or facts."
+  },
+  {
+    "id": "summarize-one-sentence",
+    "instruction": "summarize it in one sentence",
+    "text": "hey so i wanted to let you know the meeting got moved to thursday at 3. its in the big room on the second floor. can you bring the budget numbers and the slides from last week. also tell sam if you see him. thanks",
+    "expected": "Exactly one sentence that covers the main point: the meeting moved to Thursday at 3 in the big second-floor room, and to bring the budget numbers and slides. No preamble."
   }
 ]
