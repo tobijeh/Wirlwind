@@ -7,10 +7,13 @@ package org.wirl
  */
 object SilenceTrim {
     /** Quiet kept before the first loud frame. */
-    const val KEEP_BEFORE_MS = 200
+    const val KEEP_BEFORE_MS = 300
 
-    /** Quiet kept after the last loud frame, so a word's soft ending (an "s", a "t") survives. */
-    const val KEEP_AFTER_MS = 250
+    /**
+     * Quiet kept after the last loud frame. Generous: the last words of a sentence are often said softly, under the
+     * loudness threshold, and a tighter trim cut them off.
+     */
+    const val KEEP_AFTER_MS = 800
 
     /** The first [size] samples of [chunk], without the quiet at either end beyond what's kept. */
     fun trim(chunk: FloatArray, size: Int, threshold: Float = PauseDetector.DEFAULT_THRESHOLD): FloatArray {

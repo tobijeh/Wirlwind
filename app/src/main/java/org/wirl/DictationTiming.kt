@@ -10,6 +10,8 @@ data class ClaudeCallTiming(
     val outputTokens: Int?,
     /** Whether the reply used extended thinking. Wirl doesn't request thinking, so this is normally false. */
     val thinkingUsed: Boolean,
+    /** The effort sent: "low", or "medium" for a noisy recording. */
+    val effort: String = ClaudeApi.EFFORT,
 )
 
 /** Timing of one on-device dictation (Whisper, or SenseVoice for Cantonese). [stage] names it in Diagnostics. */
@@ -43,7 +45,7 @@ data class DictationTiming(
         claude?.let {
             add("claude first byte: ${it.firstByteMs} ms, total: ${it.totalMs} ms, connection: ${if (it.connectionReused) "reused" else "new"}")
             val thinking = if (it.thinkingUsed) "used" else "not used"
-            add("claude output tokens: ${it.outputTokens ?: "unknown"}, thinking: adaptive at low effort, reply $thinking")
+            add("claude output tokens: ${it.outputTokens ?: "unknown"}, thinking: adaptive at ${it.effort} effort, reply $thinking")
         }
         insertMs?.let { add("insert: $it ms") }
         stopToInsertMs?.let { add("stop to insert: $it ms") }

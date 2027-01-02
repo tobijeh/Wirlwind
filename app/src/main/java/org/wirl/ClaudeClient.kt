@@ -20,6 +20,7 @@ class CleanupPipeline(
         alternatives: List<String> = emptyList(),
         mode: CleanupMode = CleanupMode.STANDARD,
         onTiming: (ClaudeCallTiming) -> Unit = {},
+        noisy: Boolean = false,
     ): String = withContext(Dispatchers.IO) {
         val key = try {
             apiKey()
@@ -29,7 +30,7 @@ class CleanupPipeline(
         }
         if (key.isBlank()) throw CleanupException("Add your API key in Wirl")
         val system = CleanupPrompt.build(styleNotes(), dictionary(), text, alternatives, mode)
-        api.clean(key, system, text, onTiming)
+        api.clean(key, system, text, if (noisy) ClaudeApi.NOISY_EFFORT else ClaudeApi.EFFORT, onTiming)
     }
 }
 
@@ -43,8 +44,9 @@ object ClaudeClient {
         text: String,
         alternatives: List<String> = emptyList(),
         mode: CleanupMode = CleanupMode.STANDARD,
+        noisy: Boolean = false,
         onTiming: (ClaudeCallTiming) -> Unit = {},
-    ): String = pipeline(context).clean(text, alternatives, mode, onTiming)
+    ): String = pipeline(context).clean(text, alternatives, mode, onTiming, noisy)
 
     /**
      * Ask Claude: carries out the spoken [instruction] on [text] (the field's text, or the selected [part] of it) and

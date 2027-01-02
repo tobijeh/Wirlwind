@@ -18,7 +18,8 @@ object DictationCleanup {
     /**
      * Cleans up [spoken] with the one cleanup function, or types it as heard when it's short, clean English from the
      * on-phone model ([fromOnPhoneModel]) in standard mode. A word the dictionary may correct always goes through cleanup.
-     * [alternatives] are the recognizer's other readings (Google's only).
+     * [alternatives] are the recognizer's other readings (Google's only). A [noisy] recording (a car, a street) always
+     * goes through cleanup, which thinks harder.
      */
     suspend fun run(
         context: Context,
@@ -26,14 +27,15 @@ object DictationCleanup {
         alternatives: List<String>,
         mode: CleanupMode,
         fromOnPhoneModel: Boolean,
+        noisy: Boolean = false,
     ): CleanupResult {
         val aiEnabled = Prefs(context).dictationCleanup
         var claude: ClaudeCallTiming? = null
         val dictionaryTerms = DictionaryMatcher.relevant(DictionaryRepository.get(context).entries.value, spoken).map { it.term }
-        val asHeard = aiEnabled && fromOnPhoneModel && mode == CleanupMode.STANDARD &&
+        val asHeard = aiEnabled && fromOnPhoneModel && mode == CleanupMode.STANDARD && !noisy &&
             SpeechGate.typesAsHeard(spoken, dictionaryHit = dictionaryTerms.isNotEmpty())
         val cleaned = if (aiEnabled && !asHeard) {
-            runCatching { ClaudeClient.clean(context, spoken, alternatives, mode = mode) { claude = it } }
+            runCatching { ClaudeClient.clean(context, spoken, alternatives, mode = mode, noisy = noisy) { claude = it } }
         } else {
             null
         }
