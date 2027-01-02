@@ -53,7 +53,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         fun onClipAllowScreenshots() = Unit
         /** A small picture for an image card, delivered on the main thread (null if it can't be read). */
         fun clipThumbnail(entry: ClipEntry, done: (android.graphics.Bitmap?) -> Unit) = done(null)
-        /** The paperclip was tapped: open or close the photos page. */
+        /** Ask's photo button was tapped: open or close the photos page. */
         fun onAttachTap() = Unit
         /** A photo on the photos page was tapped: attach it to the next Ask. */
         fun onAttachPick(entry: ClipEntry) = Unit
@@ -111,7 +111,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     private var enterAction: Int? = null
 
     /** A recently copied text or image: tap to paste it (Gboard's clipboard chip). Hidden when there's nothing recent. */
-    /** The paperclip: attach a recent photo (not part of the clipboard) for Ask. */
+    /** Ask's photo button (the coil): give Ask a recent photo as context. Photos aren't part of the clipboard. */
     internal val attachButton = ImageView(context)
     /** The photo on the strip: a suggested one (tap attaches it) or the attached one (tap removes it). */
     internal val attachChip = LinearLayout(context)
@@ -182,7 +182,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         val strip = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8f), 0, dp(6f), 0)
+            setPadding(dp(4f), 0, dp(6f), 0)
         }
         status.apply {
             setTextColor(color(R.color.settings_text_secondary))
@@ -192,9 +192,12 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             setPadding(dp(8f), 0, dp(8f), 0)
         }
         stripIcon(clipboardButton, R.drawable.ic_keyboard_clipboard, R.string.keyboard_clipboard_open) { listener.onClipboardTap() }
-        stripStart.addView(clipboardButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
-        stripIcon(attachButton, R.drawable.ic_keyboard_attach, R.string.keyboard_attach_open) { listener.onAttachTap() }
-        stripStart.addView(attachButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
+        // The strip's icon buttons sit close together, as on Gboard's toolbar: no gaps between them.
+        stripStart.addView(clipboardButton, LayoutParams(dp(STRIP_ICON_W_DP), dp(BUTTON_DP)))
+        stripIcon(attachButton, R.drawable.ic_keyboard_context, R.string.keyboard_attach_open) { listener.onAttachTap() }
+        // It's Ask's button, so it wears Ask's sparkle colour.
+        attachButton.alpha = 1f
+        stripStart.addView(attachButton, LayoutParams(dp(STRIP_ICON_W_DP), dp(BUTTON_DP)))
         stripIcon(cancelButton, R.drawable.ic_keyboard_close, R.string.keyboard_cancel) { listener.onCancelTap() }
         // ✕ is a small grey disc, so it reads as a button at a glance.
         cancelButton.alpha = 1f
@@ -207,10 +210,10 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             null,
         )
         cancelButton.visibility = GONE
-        stripStart.addView(cancelButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
+        stripStart.addView(cancelButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(2f) })
         setClipboardAvailable(false)
         stripIcon(undoButton, R.drawable.ic_keyboard_undo, R.string.keyboard_undo_last) { listener.onUndoTap() }
-        stripStart.addView(undoButton, LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP)).apply { marginEnd = dp(6f) })
+        stripStart.addView(undoButton, LayoutParams(dp(STRIP_ICON_W_DP), dp(BUTTON_DP)).apply { marginEnd = dp(4f) })
         setUndoAvailable(false)
         clipChip.apply {
             orientation = HORIZONTAL
@@ -323,7 +326,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         imageTintList = ColorStateList.valueOf(color(R.color.keyboard_key_text))
         alpha = ICON_ALPHA
         scaleType = ImageView.ScaleType.CENTER_INSIDE
-        setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
+        setPadding(dp(6f), dp(7f), dp(6f), dp(7f))
         background = android.graphics.drawable.RippleDrawable(
             ColorStateList.valueOf(color(R.color.keyboard_key_pressed)), null,
             android.graphics.drawable.ShapeDrawable(android.graphics.drawable.shapes.OvalShape()),
@@ -383,10 +386,17 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         tintPageButtons()
     }
 
-    /** The clipboard button is accent-tinted while its page is open; the paperclip while the photos page is open or a photo is attached. */
+    /** The clipboard button is accent-tinted while its page is open; Ask's photo button has a soft pill while its page is open or a photo is given. */
     private fun tintPageButtons() {
         clipboardButton.imageTintList = ColorStateList.valueOf(color(if (pageOpen && !attachMode) R.color.settings_accent else R.color.keyboard_key_text))
-        attachButton.imageTintList = ColorStateList.valueOf(color(if ((pageOpen && attachMode) || attachedNow) R.color.settings_accent else R.color.keyboard_key_text))
+        // Always Ask's purple; a soft pill behind it while its page is open or a photo is attached.
+        attachButton.imageTintList = ColorStateList.valueOf(color(R.color.settings_accent))
+        val lit = (pageOpen && attachMode) || attachedNow
+        attachButton.background = android.graphics.drawable.RippleDrawable(
+            ColorStateList.valueOf(color(R.color.keyboard_key_pressed)),
+            if (lit) rounded(R.color.keyboard_key_function, BUTTON_DP / 2) else null,
+            android.graphics.drawable.ShapeDrawable(android.graphics.drawable.shapes.OvalShape()),
+        )
     }
 
     /** Dims the Say pill when dictation can't start here. */
@@ -1293,6 +1303,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
         /** About the size of Gboard's microphone button. */
         const val BUTTON_DP = 34f
+        /** The width of each icon button on the strip's left (clipboard, Ask's photos, undo): close together. */
+        const val STRIP_ICON_W_DP = 32f
 
         /** Ask and Say are the same pill: this wide, [BUTTON_DP] tall, [PILL_GAP_DP] apart. */
         const val PILL_W_DP = 76f

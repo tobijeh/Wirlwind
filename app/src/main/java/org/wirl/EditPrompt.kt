@@ -38,7 +38,7 @@ object EditPrompt {
      * The user turn: the spoken [instruction], then the [text] in `<text>` tags. [part] says the text is a selected part;
      * [images] is how many clipboard pictures come before it, and
      * [clipboard] is the copied text ([clipboardItem]); both are reference, used only when the instruction refers to them.
-     * [photo] says the user attached a photo with the paperclip (the first image).
+     * [photo] says the user gave Ask a photo with its photo button (the first image).
      */
     fun userTurn(instruction: String, text: String, part: Boolean, images: Int = 0, clipboard: List<String> = emptyList(), photo: Boolean = false): String {
         val scope = if (part) {

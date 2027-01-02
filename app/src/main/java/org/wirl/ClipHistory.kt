@@ -191,7 +191,7 @@ object ClipScreenshots {
         folder?.contains("camera", ignoreCase = true) == true && !isScreenshotFolder(folder)
 
     /**
-     * Screenshots (or, with [photos], camera photos, for the paperclip) taken since [since] (ms), newest first, at most
+     * Screenshots (or, with [photos], camera photos, for Ask's photo button) taken since [since] (ms), newest first, at most
      * [limit]. Empty without permission.
      */
     fun recent(context: Context, since: Long, limit: Int = 12, photos: Boolean = false): List<ClipEntry> {

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wirl keyboard: give Ask a photo as context. A coiled wire, drawn as outline strokes (not a paperclip, which apps use for their own attach buttons). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M3.01,11.75 L11.64,3.11 A3,3 0 0 1 15.89,7.35 L8.85,14.39 M14.13,4.87 L7.04,11.95 A3,3 0 0 0 11.26,16.17 L18.34,9.08 M15.89,7.35 A3,3 0 0 1 20.1,11.57 L11.98,19.69 L14.06,21.77"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

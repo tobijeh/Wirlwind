@@ -424,7 +424,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     // --- Clipboard history and page ------------------------------------------------------------------
 
-    // --- Photos for Ask (the paperclip) -------------------------------------------------------------
+    // --- Photos for Ask (Ask's photo button) -----------------------------------------------------
 
     /** Whether the photos page is showing in place of the keys. */
     private var attachPageShown = false
@@ -1074,7 +1074,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         /** How far back to look for the word being typed. */
         private const val WORD_LOOKBACK = 48
 
-        /** How many recent photos the paperclip's page shows. */
+        /** How many recent photos Ask's photo page shows. */
         private const val PHOTO_PAGE_COUNT = 12
 
         /** True while the Wirl keyboard is on screen. The bubble hides then, so there's one Wirl button, not two. */
