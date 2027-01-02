@@ -197,7 +197,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         stripIcon(clipboardButton, R.drawable.ic_keyboard_context, R.string.keyboard_clipboard_open) { listener.onClipboardTap() }
         // The strip's icon buttons sit close together, as on Gboard's toolbar: no gaps between them.
         stripStart.addView(clipboardButton, LayoutParams(dp(STRIP_ICON_W_DP), dp(BUTTON_DP)))
-        // It's Ask's button, so it wears Ask's sparkle colour.
+        // It's Ask's button, so it wears Ask's colour.
         stripIcon(cancelButton, R.drawable.ic_keyboard_close, R.string.keyboard_cancel) { listener.onCancelTap() }
         // ✕ is a small grey disc, so it reads as a button at a glance.
         cancelButton.alpha = 1f
@@ -1027,7 +1027,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             })
         }
 
-        /** Ask's sparkle and one line on how Ask uses the clipboard, on a soft card. */
+        /** Ask's icon and one line on how Ask uses the clipboard. */
         private fun askTip(parent: ViewGroup): View = LinearLayout(parent.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
