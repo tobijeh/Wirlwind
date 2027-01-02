@@ -361,7 +361,7 @@
     <string name="keyboard_ask">Ask</string>
     <string name="keyboard_say">Say</string>
     <string name="keyboard_cancel">Cancel</string>
-    <string name="keyboard_stop">Stop</string>
+    <string name="keyboard_stop">Send</string>
     <string name="keyboard_ask_too_long">Too long for Claude: over 8,000 characters</string>
     <string name="keyboard_ask_failed">Couldn\'t do that: %1$s</string>
     <string name="keyboard_clean_failed">Couldn\'t clean this up: %1$s</string>
@@ -381,9 +381,9 @@
     <string name="keyboard_clipboard_title">Clipboard</string>
     <string name="keyboard_clipboard_open">Clipboard and photos for Ask</string>
     <string name="keyboard_clipboard_pinned">Pinned</string>
-    <string name="keyboard_clipboard_ask_tip">can see everything in the clipboard also.</string>
+    <string name="keyboard_clipboard_ask_tip">can see the clipboard as well.</string>
     <string name="keyboard_photos_title">Photos</string>
-    <string name="keyboard_photos_tip">Tap one of these to add as context for</string>
+    <string name="keyboard_photos_tip">Tap one to add context for</string>
     <string name="keyboard_clipboard_photos_off">Show your recent photos and screenshots here</string>
     <string name="keyboard_clipboard_empty">Nothing copied yet</string>
     <string name="keyboard_attach_empty">No photos from the last week</string>
