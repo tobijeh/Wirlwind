@@ -173,7 +173,25 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         // an Ask is dropped.
         if (state != State.IDLE && asking) discard("keyboard closed")
         super.onFinishInputView(finishingInput)
+        // Hidden by the app while Say listens, with the same text box still open: many apps put the keyboard away as
+        // soon as the page scrolls. It comes straight back as the strip, so Send stays in reach. Not when the text
+        // box went away (finishingInput: the home screen, another app), where the floating pill shows instead, and
+        // not more than once a second, so an app that keeps hiding it doesn't make it flicker.
+        if (!finishingInput && state != State.IDLE && !asking && !hidingOnPurpose) {
+            val now = System.currentTimeMillis()
+            if (now - lastReshow > RESHOW_GAP_MS) {
+                lastReshow = now
+                fold()
+                handler.post { if (state != State.IDLE && !showing) if (android.os.Build.VERSION.SDK_INT >= 28) runCatching { requestShowSelf(0) } }
+            }
+        }
     }
+
+    /** When the keyboard last brought itself back after an app hid it. */
+    private var lastReshow = 0L
+
+    /** True while Wirl itself closes the keyboard (Back's fold after sending), so it doesn't come back. */
+    private var hidingOnPurpose = false
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
@@ -1206,7 +1224,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     private fun closeFolded() {
         unfold()
+        hidingOnPurpose = true
         requestHideSelf(0)
+        hidingOnPurpose = false
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -1279,6 +1299,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     }
 
     companion object {
+        /** At most one return a second after an app hides the keyboard while Say listens. */
+        const val RESHOW_GAP_MS = 1_000L
         /** How far back to look for the word being typed. */
         private const val WORD_LOOKBACK = 48
 
