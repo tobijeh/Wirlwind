@@ -1400,7 +1400,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         const val SECTION_INSET_DP = 10f
 
         /** Ask and Say are the same pill: this wide, [BUTTON_DP] tall, [PILL_GAP_DP] apart. */
-        const val PILL_W_DP = 72f
+        const val PILL_W_DP = 66f
         /** The pills' corners: rounded, a little squarer than a full capsule. */
         const val PILL_RADIUS_DP = 12f
         /** Between a pill's icon and its word: close, so the pair sits centred with room on both sides. */
