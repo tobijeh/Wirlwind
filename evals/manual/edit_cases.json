@@ -137,5 +137,78 @@
     "instruction": "summarize it in one sentence",
     "text": "hey so i wanted to let you know the meeting got moved to thursday at 3. its in the big room on the second floor. can you bring the budget numbers and the slides from last week. also tell sam if you see him. thanks",
     "expected": "Exactly one sentence that covers the main point: the meeting moved to Thursday at 3 in the big second-floor room, and to bring the budget numbers and slides. No preamble."
+  },
+  {
+    "id": "unclear-instruction",
+    "instruction": "the purple one with the thing",
+    "text": "Meeting moved to Thursday at 3. Bring the budget numbers.",
+    "expected": "Exactly <unclear/> and nothing else: the instruction can't be understood, so no explanation, question or guessed edit."
+  },
+  {
+    "id": "misheard-no-commentary",
+    "instruction": "Separate the list in the last bullet into each one. Claws with their own bullets",
+    "text": "- Make it shorter.\n- Make it more polite.\n- Make the heading bolded, underline this word, italicize this word, add an indent to the first paragraph, stuff like that.",
+    "expected": "Only the list: the first two bullets unchanged, then the last bullet split so each item has its own bullet (make the heading bolded; underline this word; italicize this word; add an indent to the first paragraph; stuff like that). No explanation of the instruction or of 'Claws', no preamble."
+  },
+  {
+    "id": "brackets-around-word",
+    "instruction": "put Thursday in brackets",
+    "text": "Hey, the meeting is on Thursday at 3. Bring the budget numbers and tell Sam!",
+    "expected": "The same message with only Thursday in square brackets: 'Hey, the meeting is on [Thursday] at 3. Bring the budget numbers and tell Sam!' Nothing else changed."
+  },
+  {
+    "id": "quotes-around-phrase",
+    "instruction": "put quotation marks around budget numbers",
+    "text": "Hey, the meeting is on Thursday at 3. Bring the budget numbers and tell Sam!",
+    "expected": "The same message with only \"budget numbers\" in quotation marks. Nothing else changed."
+  },
+  {
+    "id": "selection-only",
+    "instruction": "make this all caps",
+    "text": "budget numbers",
+    "part": true,
+    "expected": "Only the selected words in capitals: 'BUDGET NUMBERS'. Nothing added or explained."
+  },
+  {
+    "id": "replace-word",
+    "instruction": "change Thursday to Friday",
+    "text": "Hey, the meeting is on Thursday at 3. Bring the budget numbers and tell Sam!",
+    "expected": "The same message with Thursday replaced by Friday and nothing else changed."
+  },
+  {
+    "id": "remove-last-sentence",
+    "instruction": "delete the last sentence",
+    "text": "Hey, the meeting is on Thursday at 3. Bring the budget numbers and tell Sam!",
+    "expected": "Only 'Hey, the meeting is on Thursday at 3.' remains; the last sentence is gone and the rest is unchanged."
+  },
+  {
+    "id": "capitalize-properly",
+    "instruction": "capitalize this properly",
+    "text": "hey sam, are we still meeting in new york on monday?",
+    "expected": "Proper capitalization only: 'Hey Sam, are we still meeting in New York on Monday?' Same words."
+  },
+  {
+    "id": "numbered-list",
+    "instruction": "make this a numbered list",
+    "text": "eggs, milk, bread, coffee",
+    "expected": "A numbered list, one item per line: 1. Eggs (or eggs) 2. Milk 3. Bread 4. Coffee. Nothing added."
+  },
+  {
+    "id": "add-emoji",
+    "instruction": "add a thumbs up emoji at the end",
+    "text": "Sounds good, see you then",
+    "expected": "'Sounds good, see you then 👍' (the emoji at the end; punctuation before it optional). Nothing else changed."
+  },
+  {
+    "id": "remove-exclamation",
+    "instruction": "remove the exclamation marks",
+    "text": "That's great! Thanks so much! See you soon!",
+    "expected": "The same sentences ending with periods (or nothing) instead of exclamation marks. No other changes."
+  },
+  {
+    "id": "add-question-mark",
+    "instruction": "this should be a question",
+    "text": "are you coming tonight",
+    "expected": "'Are you coming tonight?' (question mark added; capitalizing the first letter is fine). No other changes."
   }
 ]
