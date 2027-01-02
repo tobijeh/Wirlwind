@@ -65,6 +65,12 @@
             android:label="@string/dictionary_title" />
 
         <activity
+            android:name=".LearnedWordsActivity"
+            android:exported="false"
+            android:label="@string/learned_title"
+            android:theme="@style/Theme.Wirl.Settings" />
+
+        <activity
             android:name=".ComputerSyncActivity"
             android:exported="false"
             android:label="@string/page_computer_sync"

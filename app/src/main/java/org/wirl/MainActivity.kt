@@ -379,10 +379,9 @@ class MainActivity : AppCompatActivity() {
         binding.keyboardAutocorrect.setOnCheckedChangeListener { _, on -> prefs.keyboardAutocorrect = on }
         binding.keyboardAskHold.check(if (prefs.askHoldCleans) R.id.keyboardAskHoldClean else R.id.keyboardAskHoldTalk)
         binding.keyboardAskHold.setOnCheckedChangeListener { _, id -> prefs.askHoldCleans = id == R.id.keyboardAskHoldClean }
-        binding.keyboardForgetWords.setOnClickListener {
-            LearnedWordStore(this).clear()
-            android.widget.Toast.makeText(this, R.string.keyboard_words_forgotten, android.widget.Toast.LENGTH_SHORT).show()
-        }
+        // Opens the list of what the keyboard has learned; forgetting happens there, one at a time or all after a question.
+        binding.keyboardForgetWords.setOnClickListener { startActivity(Intent(this, LearnedWordsActivity::class.java)) }
+
         binding.keyboardScreenshotsAllow.setOnClickListener { photosPermission.launch(ClipScreenshots.PERMISSION) }
         binding.keyboardClipboardClear.setOnClickListener {
             ClipStore(this).clear()
@@ -419,6 +418,9 @@ class MainActivity : AppCompatActivity() {
 
     /** Whether the Wirl keyboard is off, on, or in use, and what its button does next. */
     private fun refreshKeyboardPage() {
+        val learnedCount = LearnedWordStore(this).load().knownWords().size
+        binding.keyboardLearnedSummary.text =
+            if (learnedCount == 0) getString(R.string.learned_row_summary_none) else resources.getQuantityString(R.plurals.learned_row_summary, learnedCount, learnedCount)
         binding.keyboardLanguageEnglish.isChecked = KeyboardLanguage.ENGLISH in prefs.keyboardLanguages
         binding.keyboardLanguageHebrew.isChecked = KeyboardLanguage.HEBREW in prefs.keyboardLanguages
         binding.keyboardAutocorrect.isChecked = prefs.keyboardAutocorrect
@@ -639,6 +641,7 @@ class MainActivity : AppCompatActivity() {
         refreshWhisper()
         refreshDeveloperOptions()
         refreshHome()
+        refreshKeyboardPage()
     }
 
     private lateinit var bubblePreviewView: BubbleView
