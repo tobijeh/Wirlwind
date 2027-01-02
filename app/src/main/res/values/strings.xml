@@ -372,6 +372,7 @@
     <string name="keyboard_clipboard_title">Clipboard</string>
     <string name="keyboard_clipboard_open">Open the clipboard</string>
     <string name="keyboard_clipboard_pinned">Pinned</string>
+    <string name="keyboard_clipboard_ask_tip">Ask can see everything here. Just mention it: “use the screenshot” or “add what I copied.”</string>
     <string name="keyboard_clipboard_empty">Nothing copied yet</string>
     <string name="keyboard_clipboard_screenshots_off">Show your recent screenshots here too</string>
     <string name="keyboard_attach_open">Attach context for Ask</string>
