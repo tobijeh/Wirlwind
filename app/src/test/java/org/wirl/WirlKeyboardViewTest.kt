@@ -247,6 +247,29 @@ class WirlKeyboardViewTest {
         assertEquals(1f, view.askButton.alpha, 0.01f)
     }
 
+    @Test fun whileOnePillIsBusyTheOtherIsGreyAndOff() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        view.askActive = true
+        view.setWirlState(BubbleView.State.RECORDING)
+        assertEquals(WirlKeyboardView.OFF_ALPHA, view.sayPill.alpha, 0.01f)
+        view.sayPill.performClick()
+        assertEquals("Say does nothing while Ask listens", 0, recorder.wirlTaps)
+        view.askButton.performClick()
+        assertTrue("Ask itself still stops", recorder.askTapped)
+
+        view.askActive = false
+        view.setWirlState(BubbleView.State.RECORDING)
+        recorder.askTapped = false
+        assertEquals(WirlKeyboardView.OFF_ALPHA, view.askButton.alpha, 0.01f)
+        view.askButton.performClick()
+        assertFalse("Ask does nothing while Say listens", recorder.askTapped)
+
+        view.setWirlState(BubbleView.State.IDLE)
+        view.askButton.performClick()
+        assertTrue("both work again once done", recorder.askTapped)
+    }
+
     @Test fun askAndSayAreMatchingPills() {
         val view = WirlKeyboardView(context, Recorder())
         view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
