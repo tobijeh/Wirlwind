@@ -25,6 +25,8 @@ class WirlKeyboardViewTest {
         val keys = mutableListOf<KeyAction>()
         val emoji = mutableListOf<String>()
         override fun onKey(action: KeyAction) { keys += action }
+        var swipesUp = 0
+        override fun onStripSwipeUp() { swipesUp++ }
         override fun onEmoji(emoji: String) { this.emoji += emoji }
         var wirlTaps = 0
         override fun onWirlTap() { wirlTaps++ }
@@ -230,6 +232,28 @@ class WirlKeyboardViewTest {
         view.folded = false
         assertEquals(View.VISIBLE, view.body.visibility)
         assertEquals(View.VISIBLE, view.keys.visibility)
+    }
+
+    @Test fun aSwipeUpOnTheFoldedStripOpensTheKeyboardButNotOneStartedOnSay() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted = false))
+        view.folded = true
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val px = context.resources.displayMetrics.density
+        fun swipe(x: Float) {
+            val y = 30 * px
+            view.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, x, y, 0))
+            view.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 10, android.view.MotionEvent.ACTION_MOVE, x, y - 40 * px, 0))
+            view.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 20, android.view.MotionEvent.ACTION_UP, x, y - 40 * px, 0))
+        }
+        swipe(view.width / 2f)
+        assertEquals("a swipe up in the middle of the strip opens the keys", 1, recorder.swipesUp)
+        swipe(view.width - 10 * px)
+        assertEquals("a swipe on Say is its language switch, not this", 1, recorder.swipesUp)
+        // The handle draws without trouble.
+        view.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)))
     }
 
     @Test fun emojiAndLanguageKeysAreOutlineIconsNotColouredEmoji() {

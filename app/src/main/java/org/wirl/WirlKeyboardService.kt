@@ -91,6 +91,15 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         it.keyHeightDp = prefs.keyboardKeyDp.toFloat()
         it.touchLift = touchLift.value
         it.askHoldCleans = prefs.askHoldCleans
+        it.folded = folded
+        // Touches in the app behind the keyboard: scrolling while Wirl listens folds it to the strip.
+        window.window?.let { w ->
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
+            w.decorView.setOnTouchListener { _, e ->
+                if (e.actionMasked == android.view.MotionEvent.ACTION_OUTSIDE) onOutsideTouch()
+                false
+            }
+        }
         // Still listening from another field or app: the new view shows Send straight away.
         it.askActive = asking
         when (state) {
@@ -133,6 +142,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         // An Ask is about the field it started in, so moving away drops it.
         if (!restarting && state != State.IDLE && asking) discard("moved to another field")
         if (!restarting) clearUndo()
+        // Say still listening from another field or app: the keyboard comes back as the strip, swiped up for the keys.
+        if (!restarting && state != State.IDLE && !asking) fold()
         selStart = info.initialSelStart
         selEnd = info.initialSelEnd
         showing = true
@@ -153,7 +164,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         showing = false
-        unfold()
+        // Still listening: the keyboard comes back folded in the next field or app. Idle: it opens in full next time.
+        if (state == State.IDLE) unfold()
         runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
         // Say carries on with the keyboard closed (the microphone service and its notification keep it going);
         // an Ask is dropped.
@@ -1138,8 +1150,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         refreshStrip(message)
         val shown = if (message != null) MESSAGE_MS else DONE_MS
         handler.postDelayed(backToIdle, shown)
-        // Folded by Back while dictating: the strip shows the result for a moment, then the keyboard goes away as asked.
-        if (folded) handler.postDelayed({ if (state == State.IDLE) closeFolded() }, shown)
+        // Folded by Back: the strip shows the result for a moment, then the keyboard goes away as asked. Folded by scrolling
+        // or by moving to another app or field: the full keyboard comes back once it's sent, for typing on.
+        if (folded) handler.postDelayed({ if (state == State.IDLE) { if (foldedByBack) closeFolded() else unfold() } }, shown)
     }
 
     /**
@@ -1148,14 +1161,32 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
      */
     private var folded = false
 
-    private fun fold() {
+    /** Folded by Back or the hide-keyboard button (the keyboard closes once it's sent), rather than by scrolling or moving on. */
+    private var foldedByBack = false
+
+    private fun fold(byBack: Boolean = false) {
+        if (!folded) foldedByBack = byBack
         folded = true
         view?.folded = true
     }
 
     private fun unfold() {
         folded = false
+        foldedByBack = false
         view?.folded = false
+    }
+
+    /** A swipe up on the folded strip opens the full keyboard; the dictation carries on. */
+    override fun onStripSwipeUp() {
+        if (folded) unfold()
+    }
+
+    /**
+     * A touch in the app behind the keyboard (scrolling, reading) while Wirl listens or works: fold to the strip, so the
+     * screen is free and Say still shows Send.
+     */
+    private fun onOutsideTouch() {
+        if (state != State.IDLE && !folded && isInputViewShown) fold()
     }
 
     private fun closeFolded() {
@@ -1167,7 +1198,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         // Back (or the navigation bar's hide-keyboard button) while Wirl is listening or working: fold to the strip
         // rather than close, so what's being said isn't lost.
         if (keyCode == KeyEvent.KEYCODE_BACK && isInputViewShown && state != State.IDLE) {
-            if (event.repeatCount == 0 && !folded) fold()
+            if (event.repeatCount == 0 && (!folded || !foldedByBack)) { fold(byBack = true); foldedByBack = true }
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -1197,9 +1228,10 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         asking = false
         view?.setWirlState(BubbleView.State.IDLE)
         refreshStrip()
-        // Cancelled while folded: the keyboard was on its way out, so it goes now.
+        // Cancelled while folded by Back: the keyboard was on its way out, so it goes now. Folded any other way, the full
+        // keyboard comes back.
         if (folded) {
-            if (showing) closeFolded() else unfold()
+            if (showing && foldedByBack) closeFolded() else unfold()
         }
     }
 
