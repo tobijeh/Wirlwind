@@ -20,7 +20,7 @@ class ListeningPillTest {
     @Test fun withoutDisplayOverOtherAppsNothingShows() {
         shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).denyPermissions(android.Manifest.permission.SYSTEM_ALERT_WINDOW)
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false)
-        val pill = ListeningPill(context, onSend = {}, onCancel = {})
+        val pill = ListeningPill(context, onSend = {})
         pill.show(working = false)
         assertFalse(pill.isShowing)
         pill.hide()
@@ -28,7 +28,7 @@ class ListeningPillTest {
 
     @Test fun allowedItShowsAndGoes() {
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
-        val pill = ListeningPill(context, onSend = {}, onCancel = {})
+        val pill = ListeningPill(context, onSend = {})
         pill.show(working = false)
         assertTrue(pill.isShowing)
         pill.show(working = true)
@@ -37,14 +37,11 @@ class ListeningPillTest {
         assertFalse(pill.isShowing)
     }
 
-    @Test fun sendAndCancelReachTheKeyboard() {
+    @Test fun aTapOnTheOnePillSends() {
         var sent = 0
-        var cancelled = 0
-        val row = ListeningPill(context, onSend = { sent++ }, onCancel = { cancelled++ }).build(working = false) as android.view.ViewGroup
-        assertEquals(2, row.childCount)
-        row.getChildAt(0).performClick()
+        val row = ListeningPill(context, onSend = { sent++ }).build(working = false) as android.view.ViewGroup
+        assertEquals("just the Send pill, no ✕", 1, row.childCount)
         row.findViewWithTag<View>("send").performClick()
         assertEquals(1, sent)
-        assertEquals(1, cancelled)
     }
 }

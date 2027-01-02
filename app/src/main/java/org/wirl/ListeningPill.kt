@@ -19,12 +19,13 @@ import androidx.core.content.ContextCompat
 /**
  * The floating Send pill: while Say keeps listening with the keyboard hidden (the home screen, an app with no text box),
  * it floats near the bottom of the screen so the user can see Wirl is still listening. It pulses like Say. A tap on it
- * sends what was said to the clipboard; the ✕ beside it cancels. It goes as soon as the keyboard is back.
+ * sends what was said to the clipboard. There's no ✕ (the owner's choice): the keyboard's ✕ or the notification's Cancel
+ * still cancel. It goes as soon as the keyboard is back.
  *
  * Android only lets an app float over others with "Display over other apps" ([allowed]); without it, nothing shows and
  * the listening notification is the only sign.
  */
-class ListeningPill(private val context: Context, private val onSend: () -> Unit, private val onCancel: () -> Unit) {
+class ListeningPill(private val context: Context, private val onSend: () -> Unit) {
     private val windows = context.getSystemService(WindowManager::class.java)
     private var root: View? = null
     private var pulse: ValueAnimator? = null
@@ -69,16 +70,6 @@ class ListeningPill(private val context: Context, private val onSend: () -> Unit
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        // ✕: a grey disc, as on the keyboard's strip.
-        row.addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_keyboard_close)
-            imageTintList = android.content.res.ColorStateList.valueOf(color(R.color.settings_text))
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color(R.color.keyboard_key_function)) }
-            val pad = dp(9f)
-            setPadding(pad, pad, pad, pad)
-            contentDescription = context.getString(R.string.keyboard_cancel)
-            setOnClickListener { onCancel() }
-        }, LinearLayout.LayoutParams(dp(PILL_H_DP), dp(PILL_H_DP)).apply { marginEnd = dp(8f) })
         // Send: Say's pill, purple with the swirl, breathing while it listens.
         val send = LinearLayout(context).apply {
             tag = SEND_TAG

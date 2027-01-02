@@ -840,7 +840,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     }
 
     /** The floating Send pill, shown while Say listens with the keyboard hidden. */
-    private val pill by lazy { ListeningPill(this, onSend = { sendFromNotification() }, onCancel = { cancelFromNotification() }) }
+    private val pill by lazy { ListeningPill(this, onSend = { sendFromNotification() }) }
 
     /** Shows the floating pill while Say listens or works with the keyboard hidden; hides it otherwise. */
     private fun updatePill() {
