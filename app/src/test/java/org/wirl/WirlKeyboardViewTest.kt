@@ -360,6 +360,17 @@ class WirlKeyboardViewTest {
         assertTrue("both work again once done", recorder.askTapped)
     }
 
+    @Test fun askTurnsYellowAndSaysUnclearWhenItCouldNotFollow() {
+        val view = WirlKeyboardView(context, Recorder())
+        view.askActive = true
+        view.setWirlState(BubbleView.State.IDLE)
+        view.flashAskUnsure()
+        val label = (view.askButton.getChildAt(1) as android.widget.TextView).text.toString()
+        assertEquals("Unclear", label)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(WirlKeyboardView.UNSURE_MS + 100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("Ask", (view.askButton.getChildAt(1) as android.widget.TextView).text.toString())
+    }
+
     @Test fun askAndSayAreMatchingPills() {
         val view = WirlKeyboardView(context, Recorder())
         view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))

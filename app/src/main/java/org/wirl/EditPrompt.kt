@@ -16,6 +16,7 @@ object EditPrompt {
 - "Cantonese" means written Cantonese in traditional characters, the way people text in Hong Kong (係, 唔, 嘅, 咗, 佢), unless the instruction asks for formal written Chinese. "Mandarin" or "Chinese" means simplified characters unless the instruction says otherwise. Use full-width punctuation in Chinese text.
 - Requests about format or tone (an email, a list, paragraphs, shorter, more polite, more casual) change the layout and wording but keep every point the user made. Never invent facts, names, dates, times or promises. An email greeting or sign-off may use a name that appears in the text; otherwise keep it generic or leave it out.
 - When asked to fix spelling, grammar or a wrong word, fix only what is wrong and leave everything else exactly as it is.
+- Your whole reply goes into the text box as it is. Never explain, think out loud, restate the instruction, ask a question or comment on the text. If you can't tell what the instruction wants, or it isn't something you can do to the text, reply with exactly <unclear/> and nothing else.
 - If the instruction asks to delete, clear or erase all of the text (or all of the selected text), reply with exactly <empty/> and nothing else. Never reply with nothing.
 - If <text> is empty, write new text that does what the instruction asks, in the language of the instruction unless it names another.
 - If the instruction is a question about the text rather than a change, reply with the text changed as the question implies, or unchanged if it implies no change. Never reply with an answer or a comment in place of the text.
@@ -25,6 +26,31 @@ object EditPrompt {
 
     /** The longest text (in characters) sent with an instruction. Longer fields are refused with a message. */
     const val MAX_CHARS = 8000
+
+    /** Claude's whole reply when it couldn't tell what the instruction wanted: nothing changes, Ask says it's unsure. */
+    const val UNCLEAR = "<unclear/>"
+
+    /** Phrases only a reply that talks about the task uses, rather than the edited text itself. */
+    private val COMMENTARY = Regex(
+        "\\b(the instruction|the user|the speaker|likely a mishearing|probably a mishearing|is a mishearing|" +
+            "i'm not sure what|i am not sure what|could you clarify|can you clarify|please clarify|it's unclear|it is unclear|" +
+            "you want me to|did you mean|i think you mean|here is the|here's the (?:revised|edited|updated|text)|" +
+            "the (?:revised|edited|updated) text)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * True when Claude's [reply] isn't a finished text: the <unclear/> marker, or it opens by talking about the task (what
+     * the instruction means, a mishearing, a question back) with words that aren't in the [instruction] or the [text].
+     * Such a reply is never typed into the box.
+     */
+    fun isUnclear(reply: String, instruction: String, text: String): Boolean {
+        val trimmed = reply.trim()
+        if (trimmed == UNCLEAR || trimmed.startsWith(UNCLEAR)) return true
+        val opening = trimmed.take(400)
+        val said = (instruction + "\n" + text).lowercase()
+        return COMMENTARY.findAll(opening).any { it.value.lowercase() !in said }
+    }
 
     /** Claude's whole reply when the instruction was to delete all the text. */
     const val DELETE_ALL = "<empty/>"

@@ -83,6 +83,22 @@ class EditPromptTest {
         assertTrue("the prompt tells Claude how to say it", EditPrompt.CORE.contains("reply with exactly <empty/>"))
     }
 
+    @Test fun aReplyThatTalksAboutTheTaskIsNeverTyped() {
+        val text = "- Make it shorter.\n- Make the heading bolded, underline this word."
+        val instruction = "Separate the list in the last bullet into each one. Claws with their own bullets"
+        assertTrue(EditPrompt.isUnclear(EditPrompt.UNCLEAR, instruction, text))
+        assertTrue(EditPrompt.isUnclear(
+            "The instruction means the last bullet should be split. \"Claws\" is likely a mishearing of \"Clause\".\n\n- Make it shorter.",
+            instruction, text,
+        ))
+        assertTrue(EditPrompt.isUnclear("Could you clarify which word you want underlined?", "underline it", text))
+        // A real edit is typed.
+        assertFalse(EditPrompt.isUnclear("- Make it shorter.\n- Make the heading bolded.\n- Underline this word.", instruction, text))
+        // Words the user's own text or instruction has don't count.
+        assertFalse(EditPrompt.isUnclear("Tell the user the meeting moved. It's tomorrow.", "fix the typos", "Tell the user the meeting moved. Its tomorow."))
+        assertTrue("the prompt tells Claude how to say it", EditPrompt.CORE.contains("reply with exactly <unclear/>"))
+    }
+
     @Test fun aSelectedPartKeepsItsOuterSpacing() {
         val part = FieldEdit.Span(" teh cat ", 5, 14, part = true)
         assertEquals(" the cat ", FieldEdit.replacement(part, "the cat"))

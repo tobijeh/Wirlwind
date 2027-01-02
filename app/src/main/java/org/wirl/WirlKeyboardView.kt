@@ -502,6 +502,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     /** Shows the dictation language (EN, 粵…) in place of Say's word for about a second, after a switch. */
     fun flashTag(tag: String) = say.flash(tag)
 
+    /** Ask didn't understand the instruction: its pill says so for a couple of seconds, and nothing was changed. */
+    fun flashAskUnsure() = ask.showUnsure(UNSURE_MS)
+
     /** Shows ✕ in the clipboard button's place (while recording or working), or puts the clipboard button back. */
     fun showCancel(shown: Boolean) {
         cancelButton.visibility = if (shown) VISIBLE else GONE
@@ -1449,6 +1452,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         private val fill = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(PILL_RADIUS_DP).toFloat() }
         private var pulse: android.animation.ValueAnimator? = null
         private val restore = Runnable { label.text = wordNow() }
+        private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         var state = BubbleView.State.IDLE
             private set
         var available = true
@@ -1497,6 +1501,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         private fun wordNow(): String = context.getString(if (state == BubbleView.State.RECORDING) R.string.keyboard_stop else word)
 
         fun setState(newState: BubbleView.State) {
+            if (newState != state) mainHandler.removeCallbacks(unsureEnd)
             state = newState
             val recordingNow = newState == BubbleView.State.RECORDING
             glyph.visibility = if (newState == BubbleView.State.IDLE || recordingNow) VISIBLE else INVISIBLE
@@ -1543,10 +1548,29 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             label.text = wordNow()
         }
 
-        fun flash(text: String) {
+        /**
+         * Amber with "Unsure", as the green check says done: Claude couldn't follow the instruction and nothing was
+         * changed. It goes back to rest after [showMs].
+         */
+        fun showUnsure(showMs: Long) {
+            removeCallbacks(restore)
+            mainHandler.removeCallbacks(unsureEnd)
+            fill.setColor(color(R.color.settings_warning))
+            glyph.visibility = VISIBLE
+            glyph.imageTintList = ColorStateList.valueOf(android.graphics.Color.WHITE)
+            check.visibility = GONE
+            spinner.visibility = GONE
+            label.setTextColor(color(android.R.color.white))
+            label.text = context.getString(R.string.keyboard_ask_unsure)
+            mainHandler.postDelayed(unsureEnd, showMs)
+        }
+
+        private val unsureEnd = Runnable { setState(state); setOff(off) }
+
+        fun flash(text: String, showMs: Long = BubbleView.TAG_SHOW_MS + 250) {
             removeCallbacks(restore)
             label.text = text
-            postDelayed(restore, BubbleView.TAG_SHOW_MS + 250)
+            postDelayed(restore, showMs)
         }
     }
 
@@ -1717,6 +1741,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         /** The space drawn around each key. It still belongs to the key, so taps in it count. */
         /** The folded strip's handle, and how far up a swipe on it opens the keyboard. */
         /** How long the keys take to slide into the strip or back out. */
+        /** How long the Ask pill says "Unsure" after an instruction it couldn't follow. */
+        const val UNSURE_MS = 2_500L
         const val FOLD_MS = 220L
         const val HANDLE_W_DP = 32f
         const val HANDLE_H_DP = 4f

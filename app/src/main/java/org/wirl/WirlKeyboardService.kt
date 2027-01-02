@@ -1027,6 +1027,15 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
                 record("Ask Claude failed: $reason", DiagnosticsText.attempt(timing(claude), listOf(DiagnosticsText.section("ENGINE", engine.lines()), DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines), failure)
                 return@launch finish(inserted = false, message = getString(R.string.keyboard_ask_failed, reason))
             }
+            // Claude couldn't tell what was wanted, or talked about the task instead of doing it: nothing is typed, and the
+            // Ask pill says it's unsure.
+            if (EditPrompt.isUnclear(reply.getOrThrow(), instruction, span.text)) {
+                askLines += "reply: unclear (${reply.getOrThrow().length} characters, not applied)"
+                record("Ask Claude: unclear", DiagnosticsText.attempt(timing(claude), listOf(DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines))
+                finish(inserted = false, message = null)
+                view?.flashAskUnsure()
+                return@launch
+            }
             val replacement = FieldEdit.replacement(span, reply.getOrThrow())
             askLines += "reply: ${replacement?.let { "${it.length} characters" } ?: "no change"}"
             if (replacement == null) {
