@@ -13,11 +13,15 @@ class TouchLiftTest {
 
     @Test fun settlesOnWhereThisPersonLands() {
         val lift = TouchLift()
-        type(lift, 0.35f, 400)
-        assertEquals(0.35f, lift.value, 0.01f)
+        type(lift, 0.42f, 400)
+        assertEquals(0.42f, lift.value, 0.01f)
+    }
+
+    @Test fun theTopThirdOfAKeyAlwaysTypesTheKeyAbove() {
         val centred = TouchLift()
         type(centred, 0.05f, 400)
-        assertEquals(0.05f, centred.value, 0.01f)
+        assertEquals("touches in the middle never shrink it below a third", TouchLift.MIN, centred.value, 0.0001f)
+        assertEquals("an old saved value below a third is raised", TouchLift.MIN, TouchLift(0.02f).value, 0.0001f)
     }
 
     @Test fun aLetterDeletedStraightAwayTeachesNothing() {
@@ -40,9 +44,9 @@ class TouchLiftTest {
 
     @Test fun asksToBeSavedNowAndThen() {
         val lift = TouchLift()
-        type(lift, 0.3f, TouchLift.SAVE_EVERY)
+        type(lift, 0.4f, TouchLift.SAVE_EVERY)
         assertFalse("the first letter's sample waits for the next key", lift.takeSave())
-        type(lift, 0.3f, 1)
+        type(lift, 0.4f, 1)
         assertTrue(lift.takeSave())
         assertFalse(lift.takeSave())
     }

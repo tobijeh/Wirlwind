@@ -2,8 +2,9 @@ package org.wirl
 
 /**
  * How far the Wirl keyboard moves a touch up before it finds its key, as a share of a row, learned from how this person
- * types. Fingers land below where their owner aims, by an amount that differs from person to person; the keyboard
- * starts at [START] and settles on the person's own offset.
+ * types. Fingers land below where their owner aims, by an amount that differs from person to person. The top third of
+ * every key always types the key above ([MIN], the owner's choice: learning from centred touches had shrunk the lift to
+ * nothing, and the top edge of K still typed K); learning can only add to that, up to [MAX].
  *
  * Each character typed gives a sample: how far below the key's centre the finger landed ([touched]). A sample counts only
  * once the next key is anything but delete ([keyed]); a letter that was deleted straight away may have been the wrong
@@ -49,9 +50,9 @@ class TouchLift(start: Float = START) {
     }
 
     companion object {
-        const val START = 0.25f
-        const val MIN = 0f
-        const val MAX = 0.4f
+        const val MIN = 1f / 3f
+        const val START = MIN
+        const val MAX = 0.45f
         /** Each sample moves the value this share of the way: about a hundred letters to settle. */
         const val RATE = 0.02f
         const val SAVE_EVERY = 20
