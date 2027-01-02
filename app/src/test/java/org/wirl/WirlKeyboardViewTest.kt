@@ -345,8 +345,11 @@ class WirlKeyboardViewTest {
         val texts = mutableListOf<String>()
         fun collect(v: View) { if (v is TextView) texts += v.text.toString(); if (v is android.view.ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i)) }
         collect(grid)
-        assertTrue(texts.indexOf("Clipboard") in 0 until texts.indexOf("Attach a photo for Ask"))
+        assertTrue(texts.indexOf("Clipboard") in 0 until texts.indexOf("Photos"))
         cardFor(view, "hello there")
+        // The photo row is the page's last row: scroll down to it.
+        grid.scrollToPosition(grid.adapter!!.itemCount - 1)
+        layOut(view)
         find(grid) { it.contentDescription?.toString() == context.getString(R.string.keyboard_attach_suggest) }!!.performClick()
         assertEquals(listOf(photo), picked)
     }
