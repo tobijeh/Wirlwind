@@ -83,6 +83,13 @@ class EditPromptTest {
         assertTrue("the prompt tells Claude how to say it", EditPrompt.CORE.contains("reply with exactly <empty/>"))
     }
 
+    @Test fun anUnclearReplySaysWhatWasUnclearForTheStrip() {
+        assertEquals("which word to change?", EditPrompt.unclearReason("<unclear/> which word to change?"))
+        assertEquals(null, EditPrompt.unclearReason("<unclear/>"))
+        assertEquals(null, EditPrompt.unclearReason("Meet at 5."))
+        assertTrue(EditPrompt.isUnclear("<unclear/> which word to change?", "change the word", "Meet at 5."))
+    }
+
     @Test fun aReplyThatTalksAboutTheTaskIsNeverTyped() {
         val text = "- Make it shorter.\n- Make the heading bolded, underline this word."
         val instruction = "Separate the list in the last bullet into each one. Claws with their own bullets"
@@ -96,7 +103,7 @@ class EditPromptTest {
         assertFalse(EditPrompt.isUnclear("- Make it shorter.\n- Make the heading bolded.\n- Underline this word.", instruction, text))
         // Words the user's own text or instruction has don't count.
         assertFalse(EditPrompt.isUnclear("Tell the user the meeting moved. It's tomorrow.", "fix the typos", "Tell the user the meeting moved. Its tomorow."))
-        assertTrue("the prompt tells Claude how to say it", EditPrompt.CORE.contains("reply with exactly <unclear/>"))
+        assertTrue("the prompt tells Claude how to say it", EditPrompt.CORE.contains("reply with <unclear/> followed by a few words"))
     }
 
     @Test fun aSelectedPartKeepsItsOuterSpacing() {

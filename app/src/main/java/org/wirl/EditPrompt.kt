@@ -16,7 +16,7 @@ object EditPrompt {
 - "Cantonese" means written Cantonese in traditional characters, the way people text in Hong Kong (係, 唔, 嘅, 咗, 佢), unless the instruction asks for formal written Chinese. "Mandarin" or "Chinese" means simplified characters unless the instruction says otherwise. Use full-width punctuation in Chinese text.
 - Requests about format or tone (an email, a list, paragraphs, shorter, more polite, more casual) change the layout and wording but keep every point the user made. Never invent facts, names, dates, times or promises. An email greeting or sign-off may use a name that appears in the text; otherwise keep it generic or leave it out.
 - When asked to fix spelling, grammar or a wrong word, fix only what is wrong and leave everything else exactly as it is.
-- Your whole reply goes into the text box as it is. Never explain, think out loud, restate the instruction, ask a question or comment on the text. If you can't tell what the instruction wants, or it isn't something you can do to the text, reply with exactly <unclear/> and nothing else.
+- Your whole reply goes into the text box as it is. Never explain, think out loud, restate the instruction, ask a question or comment on the text. If you can't tell what the instruction wants, or it isn't something you can do to the text, reply with <unclear/> followed by a few words saying what you couldn't tell (for example: <unclear/> which word to change?), and nothing else.
 - If the instruction asks to delete, clear or erase all of the text (or all of the selected text), reply with exactly <empty/> and nothing else. Never reply with nothing.
 - If <text> is empty, write new text that does what the instruction asks, in the language of the instruction unless it names another.
 - If the instruction is a question about the text rather than a change, reply with the text changed as the question implies, or unchanged if it implies no change. Never reply with an answer or a comment in place of the text.
@@ -45,6 +45,13 @@ object EditPrompt {
      * the instruction means, a mishearing, a question back) with words that aren't in the [instruction] or the [text].
      * Such a reply is never typed into the box.
      */
+    /** The few words after <unclear/> saying what Claude couldn't tell, for the keyboard's strip; null when it gave none. */
+    fun unclearReason(reply: String): String? {
+        val trimmed = reply.trim()
+        if (!trimmed.startsWith(UNCLEAR)) return null
+        return trimmed.removePrefix(UNCLEAR).lineSequence().firstOrNull()?.trim()?.trim('(', ')', '"', '“', '”')?.take(80)?.takeIf { it.isNotBlank() }
+    }
+
     fun isUnclear(reply: String, instruction: String, text: String): Boolean {
         val trimmed = reply.trim()
         if (trimmed == UNCLEAR || trimmed.startsWith(UNCLEAR)) return true
