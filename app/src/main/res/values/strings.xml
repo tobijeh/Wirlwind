@@ -68,6 +68,9 @@
     <string name="dictation_channel">Dictation</string>
     <string name="dictation_notification_title">Wirl is listening</string>
     <string name="dictation_notification_text">Tap the bubble to stop</string>
+    <string name="keyboard_listening_notification_text">Tap Send on the Wirl keyboard in any text box</string>
+    <string name="keyboard_listening_send">Send to clipboard</string>
+    <string name="keyboard_listening_cancel">Cancel</string>
     <string name="listening">Listening…</string>
     <string name="copied_paste">Copied, paste it in</string>
     <string name="cleanup_failed_raw">Cleanup failed, inserted what you said</string>

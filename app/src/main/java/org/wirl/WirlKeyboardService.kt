@@ -75,6 +75,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     override fun onCreate() {
         super.onCreate()
+        active = this
         prefs = Prefs(this)
         // While Wirl is the phone's keyboard, Android lets it see each copy, so the clipboard page keeps a history.
         runCatching { clipboard.addPrimaryClipChangedListener(historyListener) }
@@ -90,6 +91,13 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         it.keyHeightDp = prefs.keyboardKeyDp.toFloat()
         it.touchLift = touchLift.value
         it.askHoldCleans = prefs.askHoldCleans
+        // Still listening from another field or app: the new view shows Send straight away.
+        it.askActive = asking
+        when (state) {
+            State.RECORDING -> it.setWirlState(BubbleView.State.RECORDING)
+            State.PROCESSING -> it.setWirlState(BubbleView.State.BUSY)
+            State.IDLE -> Unit
+        }
         render()
         refreshStrip()
     }
@@ -121,8 +129,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         chipShot = ClipScreenshots.recent(this, System.currentTimeMillis() - ClipChip.RECENT_MS, limit = 1)
             .firstOrNull { it.id !in clipStore.hiddenScreenshots }
         suggestedPhoto = ClipScreenshots.recent(this, System.currentTimeMillis() - AskContext.SUGGEST_MS, limit = 1, photos = true).firstOrNull()
-        // Moved to another field while dictating: nothing goes into the new one.
-        if (!restarting && state != State.IDLE) discard("moved to another field")
+        // Say keeps listening across fields and apps until Send or ✕: Send types into whichever field is open then.
+        // An Ask is about the field it started in, so moving away drops it.
+        if (!restarting && state != State.IDLE && asking) discard("moved to another field")
         if (!restarting) clearUndo()
         selStart = info.initialSelStart
         selEnd = info.initialSelEnd
@@ -146,7 +155,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         showing = false
         unfold()
         runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
-        if (state != State.IDLE) discard("keyboard closed")
+        // Say carries on with the keyboard closed (the microphone service and its notification keep it going);
+        // an Ask is dropped.
+        if (state != State.IDLE && asking) discard("keyboard closed")
         super.onFinishInputView(finishingInput)
     }
 
@@ -161,6 +172,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     }
 
     override fun onDestroy() {
+        if (active === this) active = null
         runCatching { clipboard.removePrimaryClipChangedListener(historyListener) }
         showing = false
         discard("keyboard closed")
@@ -785,7 +797,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         model = chosen
         ClaudeClient.warmUp()
         // Android stops background microphone use unless a microphone foreground service is running.
-        runCatching { ContextCompat.startForegroundService(this, Intent(this, DictationService::class.java)) }
+        runCatching { ContextCompat.startForegroundService(this, DictationService.forKeyboard(this, asking)) }
         val created = WhisperSession(SpeechModels.holderFor(this, chosen, threads), language, prompt, now = { System.currentTimeMillis() })
         if (!created.start()) {
             created.stop(System.currentTimeMillis()) {}
@@ -810,6 +822,16 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         QuickSwitch.startLabel(ModelCycle.canSwitch(prefs.activeModels, chosen) { WhisperApp.store(this).isReady(it.spec) }, chosen)
             ?.let { view?.flashTag(it) }
         refreshStrip()
+    }
+
+    /** The notification's Send, with no text box open: what was said goes through cleanup onto the clipboard. */
+    fun sendFromNotification() {
+        if (state == State.RECORDING) stopDictation()
+    }
+
+    /** The notification's Cancel: nothing is typed or copied. */
+    fun cancelFromNotification() {
+        if (state != State.IDLE) discard("cancelled from the notification")
     }
 
     private fun stopDictation() {
@@ -1090,7 +1112,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
      */
     private fun type(text: String): String? {
         val ic = currentInputConnection
-        if (ic == null) {
+        // No text box open (sent from the notification, or the keyboard was closed while Claude worked), or a password
+        // box: the words go on the clipboard instead.
+        if (ic == null || !showing || !field.allowsDictation) {
             getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Dictation", text))
             return null
         }
@@ -1212,6 +1236,10 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
         /** How many recent photos Ask's photo page shows. */
         private const val PHOTO_PAGE_COUNT = 12
+
+        /** The running keyboard, for the listening notification's Send and Cancel. */
+        @Volatile var active: WirlKeyboardService? = null
+            private set
 
         /** True while the Wirl keyboard is on screen. The bubble hides then, so there's one Wirl button, not two. */
         @Volatile var showing = false
