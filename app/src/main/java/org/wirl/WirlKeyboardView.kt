@@ -71,6 +71,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
         /** A finger went down on a character key, [offset] rows below the key's centre (for [TouchLift]). */
         fun onKeyTouched(offset: Float) = Unit
+
+        /** A swipe up on the folded strip: open the full keyboard again. */
+        fun onStripSwipeUp() = Unit
         /** A long press on 🌐: the system keyboard picker. */
         fun onLanguageKeyLongPress()
     }
@@ -206,7 +209,59 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         set(value) {
             field = value
             body.visibility = if (value) GONE else VISIBLE
+            invalidate()
         }
+
+    /** The small handle drawn at the top of the folded strip, which says it can be swiped up. */
+    private val handlePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = ContextCompat.getColor(context, R.color.settings_text_secondary)
+        alpha = 140
+    }
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        super.dispatchDraw(canvas)
+        if (!folded) return
+        val w = dp(HANDLE_W_DP).toFloat()
+        val h = dp(HANDLE_H_DP).toFloat()
+        val left = (width - w) / 2f
+        val top = dp(HANDLE_TOP_DP).toFloat()
+        canvas.drawRoundRect(left, top, left + w, top + h, h / 2f, h / 2f, handlePaint)
+    }
+
+    /** Where a touch on the folded strip went down, and whether it started on a pill (Say's own swipe switches language). */
+    private var foldDownY = Float.NaN
+    private var foldSwiped = false
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (folded) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    foldSwiped = false
+                    foldDownY = if (onPill(ev)) Float.NaN else ev.y
+                }
+                MotionEvent.ACTION_MOVE -> if (!foldSwiped && !foldDownY.isNaN() && foldDownY - ev.y > dp(SWIPE_OPEN_DP)) {
+                    foldSwiped = true
+                    // The strip's buttons under the finger don't get a tap out of it.
+                    val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                    listener.onStripSwipeUp()
+                    return true
+                }
+            }
+            if (foldSwiped) return true
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun onPill(ev: MotionEvent): Boolean = listOf(sayPill, askButton).any { pill ->
+        if (pill.parent == null || pill.width == 0) return@any false
+        val r = android.graphics.Rect(0, 0, pill.width, pill.height)
+        offsetDescendantRectToMyCoords(pill, r)
+        // A little slack around the pill, since a swipe on Say often starts just beside it.
+        r.inset(-dp(6f), -dp(6f))
+        r.contains(ev.x.toInt(), ev.y.toInt())
+    }
 
     /** The strip above the keys, as thin as Gboard's: the status line (with the dictation language), and the Wirl button on the right. */
     private fun buildStrip(): View {
@@ -1609,6 +1664,11 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         fun carouselDpFor(keyDp: Float) = (keysAreaDp(keyDp) - CLIP_PAGE_FIXED_DP).coerceIn(CAROUSEL_MIN_DP, CAROUSEL_MAX_DP)
 
         /** The space drawn around each key. It still belongs to the key, so taps in it count. */
+        /** The folded strip's handle, and how far up a swipe on it opens the keyboard. */
+        const val HANDLE_W_DP = 32f
+        const val HANDLE_H_DP = 4f
+        const val HANDLE_TOP_DP = 3f
+        const val SWIPE_OPEN_DP = 24f
         const val KEY_GAP_DP = 3f
 
         /** Space under the bottom row, above the navigation bar. */
