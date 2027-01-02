@@ -882,7 +882,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         // Then a smaller row of recent photos to attach for Ask (photos aren't part of the clipboard). Without the photos
         // permission, one card offers it for both photos and screenshots.
         if (screenshotsAllowed) {
-            rows += ClipRow.AskTip(context.getString(R.string.keyboard_photos_title), chip = false, text = context.getString(R.string.keyboard_photos_tip))
+            rows += ClipRow.AskTip(context.getString(R.string.keyboard_photos_title), chip = true, text = context.getString(R.string.keyboard_photos_tip), chipLast = true)
             rows += if (photos.isEmpty()) ClipRow.Note(context.getString(R.string.keyboard_attach_empty)) else ClipRow.Photos(photos)
         } else {
             rows += ClipRow.Header(context.getString(R.string.keyboard_photos_title))
@@ -912,8 +912,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         data class Note(val text: String) : ClipRow
         data class Card(val entry: ClipEntry) : ClipRow
         data object Allow : ClipRow
-        /** A section's one line: its heading, then (after a small Ask chip when [chip]) what it's for. */
-        data class AskTip(val title: String, val chip: Boolean, val text: String) : ClipRow
+        /** A section's one line: its heading, then what it's for, naming Ask (its cloud and bold word) first or, with [chipLast], last. */
+        data class AskTip(val title: String, val chip: Boolean, val text: String, val chipLast: Boolean = false) : ClipRow
         /** The clipboard page's top row: recent photos, a tap attaches one for Ask. */
         data class Photos(val photos: List<ClipEntry>) : ClipRow
         /** Clipboard cards in a row that scrolls sideways. */
@@ -1032,12 +1032,13 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 isAllCaps = true
                 letterSpacing = 0.06f
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8f) })
-            if (tip.chip) line.addView(askChip(), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(4f) })
+            if (tip.chip && !tip.chipLast) line.addView(askChip(), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(4f) })
             line.addView(TextView(context).apply {
                 text = tip.text
                 setTextColor(color(R.color.settings_text_secondary))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            }, if (tip.chipLast) LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT) else LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            if (tip.chip && tip.chipLast) line.addView(askChip(), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = dp(4f) })
         }
 
         /** Ask named in a note: its cloud and the word "Ask" in bold, inline with the text, so the note points at that button. */
