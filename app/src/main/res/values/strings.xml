@@ -381,10 +381,9 @@
     <string name="keyboard_clipboard_title">Clipboard</string>
     <string name="keyboard_clipboard_open">Clipboard and photos for Ask</string>
     <string name="keyboard_clipboard_pinned">Pinned</string>
-    <string name="keyboard_clipboard_paste_tip">Tap to paste.</string>
     <string name="keyboard_clipboard_ask_tip">can see everything in the clipboard also.</string>
     <string name="keyboard_photos_title">Photos</string>
-    <string name="keyboard_photos_tip">Tap one to add as context for</string>
+    <string name="keyboard_photos_tip">Tap one of these to add as context.</string>
     <string name="keyboard_clipboard_photos_off">Show your recent photos and screenshots here</string>
     <string name="keyboard_clipboard_empty">Nothing copied yet</string>
     <string name="keyboard_attach_empty">No photos from the last week</string>

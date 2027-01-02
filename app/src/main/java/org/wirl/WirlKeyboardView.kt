@@ -873,12 +873,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     fun showClipboard(page: ClipHistory.Page, screenshotsAllowed: Boolean, photos: List<ClipEntry> = emptyList()) {
         val rows = mutableListOf<ClipRow>()
         // Two sections built the same way: a heading, one line with a small Ask chip saying how Ask uses it, then the row.
-        // The clipboard first: a tap pastes into the text box, and Ask can use anything in it too.
+        // The clipboard first: Ask can see everything in it.
         rows += ClipRow.Header(context.getString(R.string.keyboard_clipboard_title))
-        rows += ClipRow.AskTip(
-            before = context.getString(R.string.keyboard_clipboard_paste_tip),
-            after = context.getString(R.string.keyboard_clipboard_ask_tip),
-        )
+        rows += ClipRow.AskTip(before = null, after = context.getString(R.string.keyboard_clipboard_ask_tip))
         // The clipboard runs sideways, like a carousel: tall cards fit screenshots (which are tall), and copied text wraps.
         if (page.isEmpty) rows += ClipRow.Note(context.getString(R.string.keyboard_clipboard_empty))
         // Pinned items follow the recent ones in the same row, each marked with its pin.
@@ -887,7 +884,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         // permission, one card offers it for both photos and screenshots.
         rows += ClipRow.Header(context.getString(R.string.keyboard_photos_title))
         if (screenshotsAllowed) {
-            rows += ClipRow.AskTip(before = context.getString(R.string.keyboard_photos_tip), after = null)
+            rows += ClipRow.Note(context.getString(R.string.keyboard_photos_tip))
             rows += if (photos.isEmpty()) ClipRow.Note(context.getString(R.string.keyboard_attach_empty)) else ClipRow.Photos(photos)
         } else {
             rows += ClipRow.Allow
