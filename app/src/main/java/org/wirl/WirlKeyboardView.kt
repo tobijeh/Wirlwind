@@ -207,10 +207,51 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
      */
     var folded: Boolean = false
         set(value) {
+            val changed = field != value
             field = value
-            body.visibility = if (value) GONE else VISIBLE
             invalidate()
+            foldAnimator?.cancel()
+            foldAnimator = null
+            // Folding and unfolding slide: the keys shrink down into the strip, or grow back up out of it, rather than
+            // vanishing in one frame. Not when the view isn't on screen yet, or the phone's animations are off.
+            if (!changed || !isAttachedToWindow || !isLaidOut || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                settleBody(value)
+                return
+            }
+            val from = if (body.visibility == VISIBLE) body.height else 0
+            val to = if (value) 0 else {
+                body.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                body.measuredHeight
+            }
+            body.visibility = VISIBLE
+            body.layoutParams.height = from
+            body.requestLayout()
+            foldAnimator = android.animation.ValueAnimator.ofInt(from, to).apply {
+                duration = FOLD_MS
+                interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+                addUpdateListener {
+                    body.layoutParams.height = it.animatedValue as Int
+                    body.alpha = if (to >= from) it.animatedFraction else 1f - it.animatedFraction
+                    body.requestLayout()
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    private var cancelled = false
+                    override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                    override fun onAnimationEnd(animation: android.animation.Animator) { if (!cancelled) settleBody(folded) }
+                })
+                start()
+            }
         }
+
+    private var foldAnimator: android.animation.ValueAnimator? = null
+
+    /** The keys' final state, folded away or fully open, with no animation in between. */
+    private fun settleBody(folded: Boolean) {
+        body.layoutParams.height = LayoutParams.WRAP_CONTENT
+        body.alpha = 1f
+        body.visibility = if (folded) GONE else VISIBLE
+        body.requestLayout()
+    }
 
     /** The small handle drawn at the top of the folded strip, which says it can be swiped up. */
     private val handlePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -1665,6 +1706,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
         /** The space drawn around each key. It still belongs to the key, so taps in it count. */
         /** The folded strip's handle, and how far up a swipe on it opens the keyboard. */
+        /** How long the keys take to slide into the strip or back out. */
+        const val FOLD_MS = 220L
         const val HANDLE_W_DP = 32f
         const val HANDLE_H_DP = 4f
         const val HANDLE_TOP_DP = 3f
