@@ -322,12 +322,33 @@ class WirlKeyboardViewTest {
         view.layout(0, 0, view.measuredWidth, view.measuredHeight)
     }
 
-    private fun cardFor(view: WirlKeyboardView, description: String): View {
-        for (i in 0 until view.clipGrid.childCount) {
-            val child = view.clipGrid.getChildAt(i)
-            if (child.contentDescription?.toString() == description) return child
-        }
-        error("no card $description")
+    /** Finds a card by its description anywhere on the clipboard page (the cards sit in a row that scrolls sideways). */
+    private fun cardFor(view: WirlKeyboardView, description: String): View =
+        find(view.clipGrid) { it.contentDescription?.toString() == description } ?: error("no card $description")
+
+    private fun find(root: View, match: (View) -> Boolean): View? {
+        if (match(root)) return root
+        if (root is android.view.ViewGroup) for (i in 0 until root.childCount) find(root.getChildAt(i), match)?.let { return it }
+        return null
+    }
+
+    @Test fun theClipboardPageHasACarouselThenARowOfPhotosToAttachForAsk() {
+        val picked = mutableListOf<ClipEntry>()
+        val view = WirlKeyboardView(context, object : WirlKeyboardView.Listener by Recorder() {
+            override fun onAttachPick(entry: ClipEntry) { picked += entry }
+        })
+        val copy = ClipEntry("a", ClipEntry.Kind.TEXT, text = "hello there", at = 2)
+        val photo = ClipEntry("photo:1", ClipEntry.Kind.PHOTO, image = "content://x/1", at = 1)
+        view.showClipboard(ClipHistory.Page(listOf(copy), emptyList()), screenshotsAllowed = true, photos = listOf(photo))
+        layOut(view)
+        val grid = view.clipGrid
+        val texts = mutableListOf<String>()
+        fun collect(v: View) { if (v is TextView) texts += v.text.toString(); if (v is android.view.ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i)) }
+        collect(grid)
+        assertTrue(texts.indexOf("Clipboard") in 0 until texts.indexOf("Attach a photo for Ask"))
+        cardFor(view, "hello there")
+        find(grid) { it.contentDescription?.toString() == context.getString(R.string.keyboard_attach_suggest) }!!.performClick()
+        assertEquals(listOf(photo), picked)
     }
 
     @Test fun theKeysStayAboveTheNavigationBar() {
