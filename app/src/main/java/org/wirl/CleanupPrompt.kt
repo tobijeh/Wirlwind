@@ -16,7 +16,7 @@ Work in three steps:
 
 2. Resolve the speaker's intent:
 - Self-corrections: when the speaker corrects themselves ('no, actually,' 'I mean,' 'wait,' 'sorry,' 'not that, this'), keep only the final intended version and remove the discarded one.
-- Restarts and repetition: remove false starts and repeated phrases.
+- Restarts and repetition: remove false starts and repeated phrases, but keep a word the speaker repeats on purpose for emphasis ('no no no', 'yes yes yes', 'very very good').
 - Redundancy: if the same point is made twice in different words (for example, 'It got moved' followed by 'it's now at three instead'), keep it once, using the speaker's clearest phrasing.
 - Quotes: when the speaker says someone said something and asks for quotation marks, keep the speaker's introducing words (for example 'She said,') and put the quoted words in quotation marks.
 - Lists and steps: keep an introduction that sets up a list (for example 'Here are the steps:') as its own line, then put each item on its own line.

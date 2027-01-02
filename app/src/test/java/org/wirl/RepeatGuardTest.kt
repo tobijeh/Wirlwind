@@ -17,6 +17,9 @@ class RepeatGuardTest {
 
     @Test fun cutsAShortPhraseRepeatedThreeOrMoreTimes() {
         assertEquals("I went to the store.", RepeatGuard.collapse("I went to the the the the store.").text)
+        // Said three times on purpose: kept for cleanup, not cut to a lone "no" (too short, so it was dropped).
+        assertEquals("No no no, not that one.", RepeatGuard.collapse("No no no, not that one.").text)
+        assertEquals("no no no", RepeatGuard.collapse("no no no").text)
         assertEquals("Thank you.", RepeatGuard.collapse("Thank you. Thank you. Thank you.").text)
     }
 
