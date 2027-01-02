@@ -323,8 +323,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             // more of the strip for word suggestions.
             setPadding(dp(4f), 0, 0, 0)
         }
+        // Plain white text, like the rest of the strip (the owner's call).
         status.apply {
-            setTextColor(color(R.color.settings_text_secondary))
+            setTextColor(color(R.color.keyboard_key_text))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -422,17 +423,13 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         // On the right, like Gboard's microphone, so sliding it left to cancel has room, as with the bubble.
         val size = dp(BUTTON_DP)
         languageBadge.apply {
-            // The brand purple with white text, and a thin white edge so it stands off the button behind it.
-            setTextColor(android.graphics.Color.WHITE)
+            // A small grey box like a letter key, with centred white text (the owner's choice).
+            setTextColor(color(R.color.keyboard_key_text))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
+            minWidth = dp(16f)
             setPadding(dp(3f), 0, dp(3f), 0)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(3f).toFloat()
-                setColor(color(R.color.bubble_fill))
-                setStroke(dp(1f), android.graphics.Color.WHITE)
-            }
+            background = rounded(R.color.keyboard_key, 3f)
             visibility = GONE
         }
         val pillW = dp(PILL_W_DP)

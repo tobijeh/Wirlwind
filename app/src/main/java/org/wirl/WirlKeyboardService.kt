@@ -880,7 +880,6 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         stopTappedAt = System.currentTimeMillis()
         DictationTones.play(DictationTones.END)
         state = State.PROCESSING
-        if (asking) step = getString(R.string.keyboard_step_hearing)
         view?.setWirlState(BubbleView.State.BUSY)
         refreshStrip()
         current.stop(stopTappedAt) { outcome -> handler.post { finishRecording(current, outcome) } }

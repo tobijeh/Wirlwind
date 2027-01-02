@@ -378,7 +378,6 @@
     <string name="keyboard_ask_hold_talk_help">Walkie-talkie: say what to change, let go to send.</string>
     <string name="keyboard_ask_hold_note">A tap on Ask always starts an instruction: tap, speak, tap again.</string>
     <string name="keyboard_ask_nothing">No change needed</string>
-    <string name="keyboard_step_hearing">Hearing…</string>
     <string name="keyboard_step_thinking">Thinking…</string>
     <string name="keyboard_step_harder">Thinking harder…</string>
     <string name="keyboard_step_cleaning">Cleaning up…</string>
