@@ -325,10 +325,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         }
         status.apply {
             setTextColor(color(R.color.settings_text_secondary))
-            // Two short lines fit the strip, so Ask's steps can quote what it heard.
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setLineSpacing(0f, 0.95f)
-            maxLines = 2
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(8f), 0, dp(8f), 0)
         }

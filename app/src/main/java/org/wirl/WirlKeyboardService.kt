@@ -711,10 +711,15 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         v.status.text = message ?: (if (state != State.IDLE) step else null) ?: if (state == State.IDLE && blocked != null) getString(blocked) else ""
         // A blocked button says where to fix it: tapping the line opens Wirl.
         v.status.setOnClickListener(
-            if (blocked != null && blocked != R.string.keyboard_password_field && state == State.IDLE) {
-                View.OnClickListener { openWirl() }
-            } else {
-                null
+            when {
+                blocked != null && blocked != R.string.keyboard_password_field && state == State.IDLE -> View.OnClickListener { openWirl() }
+                // After an Ask, a tap on the line shows what it heard, for when the result isn't what was meant.
+                lastHeard != null && state == State.IDLE -> View.OnClickListener {
+                    lastHeard?.let { refreshStrip(getString(R.string.keyboard_step_heard, quote(it))) }
+                    handler.removeCallbacks(backToIdle)
+                    handler.postDelayed(backToIdle, MESSAGE_MS)
+                }
+                else -> null
             },
         )
     }
@@ -849,7 +854,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             now = { System.currentTimeMillis() },
         ).also { it.begin() }
         state = State.RECORDING
-        step = if (asking) getString(R.string.keyboard_step_listening) else null
+        // No "Listening…": the pulsing pill already says it (the owner's call).
+        step = null
         view?.askActive = asking
         view?.setWirlState(BubbleView.State.RECORDING)
         QuickSwitch.startLabel(ModelCycle.canSwitch(prefs.activeModels, chosen) { WhisperApp.store(this).isReady(it.spec) }, chosen)
@@ -1010,7 +1016,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         val picked = AskContext.pick(clipPage(), now)
         val clipboardText = picked.texts.map { EditPrompt.clipboardItem(it.text.orEmpty(), AskContext.age(it.at, now), it.pinned) }
         val photoEntry = attachedPhoto
-        showStep(getString(R.string.keyboard_step_thinking, quote(instruction)))
+        lastHeard = instruction
+        showStep(getString(R.string.keyboard_step_thinking))
         job = scope.launch {
             var claude: ClaudeCallTiming? = null
             val images = withContext(Dispatchers.IO) {
@@ -1030,7 +1037,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
                 images.joinToString("") { " (${it.width}×${it.height})" }
             val reply = runCatching {
                 ClaudeClient.edit(this@WirlKeyboardService, instruction, span.text, span.part, images, clipboardText, photo, onRetry = {
-                    handler.post { if (state == State.PROCESSING) showStep(getString(R.string.keyboard_step_harder, quote(instruction))) }
+                    handler.post { if (state == State.PROCESSING) showStep(getString(R.string.keyboard_step_harder)) }
                 }) { claude = it }
             }
             // The attached photo goes with one Ask, then it's done.
@@ -1051,7 +1058,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
                 val why = EditPrompt.unclearReason(reply.getOrThrow())
                 finish(
                     inserted = false,
-                    message = if (why != null) getString(R.string.keyboard_step_unclear, why, quote(instruction)) else getString(R.string.keyboard_step_unclear_plain, quote(instruction)),
+                    message = if (why != null) getString(R.string.keyboard_step_unclear, why) else getString(R.string.keyboard_step_unclear),
                 )
                 view?.flashAskUnsure()
                 return@launch
@@ -1082,8 +1089,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             askLines += "applied: yes"
             val done = when {
                 replacement.isEmpty() -> getString(R.string.keyboard_step_cleared)
-                RichText.hasTags(replacement) -> getString(R.string.keyboard_step_formatted, quote(instruction))
-                else -> getString(R.string.keyboard_step_edited, quote(instruction))
+                RichText.hasTags(replacement) -> getString(R.string.keyboard_step_formatted)
+                else -> getString(R.string.keyboard_step_edited)
             }
             record("Changed by Ask Claude", DiagnosticsText.attempt(timing(claude), listOf(DiagnosticsText.section("ENGINE", engine.lines()), DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines))
             finish(inserted = true, message = done)
@@ -1205,6 +1212,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         step = text
         refreshStrip()
     }
+
+    /** Ask's last spoken instruction: tapping the strip's line shows it, to check what was heard. */
+    private var lastHeard: String? = null
 
     /** A spoken instruction, short enough to quote in the strip. */
     private fun quote(said: String): String = said.trim().let { if (it.length > 60) it.take(57).trimEnd() + "…" else it }
