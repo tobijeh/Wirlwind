@@ -323,9 +323,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             // more of the strip for word suggestions.
             setPadding(dp(4f), 0, 0, 0)
         }
-        // Plain white text, like the rest of the strip (the owner's call).
+        // Plain, quiet light grey text: it doesn't need to be loud (the owner's call).
         status.apply {
-            setTextColor(color(R.color.keyboard_key_text))
+            setTextColor(color(R.color.settings_text_secondary))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
