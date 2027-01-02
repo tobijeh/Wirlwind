@@ -218,6 +218,20 @@ class WirlKeyboardViewTest {
         assertTrue(services.any { it.serviceInfo.name == WirlKeyboardService::class.java.name && it.serviceInfo.permission == "android.permission.BIND_INPUT_METHOD" })
     }
 
+    @Test fun foldedShowsOnlyTheStripAndUnfoldingBringsTheKeysBack() {
+        val view = WirlKeyboardView(context, Recorder())
+        view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted = false))
+        view.folded = true
+        assertEquals(View.GONE, view.body.visibility)
+        assertEquals(View.VISIBLE, view.sayPill.visibility)
+        // Capitals changing while folded don't bring the keys back.
+        view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted = true))
+        assertEquals(View.GONE, view.body.visibility)
+        view.folded = false
+        assertEquals(View.VISIBLE, view.body.visibility)
+        assertEquals(View.VISIBLE, view.keys.visibility)
+    }
+
     @Test fun emojiAndLanguageKeysAreOutlineIconsNotColouredEmoji() {
         val view = WirlKeyboardView(context, Recorder())
         view.showKeys(KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted = false))

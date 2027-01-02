@@ -149,6 +149,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             return super.dispatchTouchEvent(ev).also { ev.offsetLocation(0f, lift) }
         }
     }
+    /** Everything under the strip: the keys, the emoji page and the clipboard page. */
+    internal val body = LinearLayout(context)
+
     internal val emojiPage = LinearLayout(context)
     private val emojiGrid = RecyclerView(context)
     internal val emojiTabs = LinearLayout(context)
@@ -184,14 +187,26 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         }
         addView(buildStrip(), LayoutParams(LayoutParams.MATCH_PARENT, dp(STRIP_DP)))
         keys.orientation = VERTICAL
-        addView(keys, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        body.orientation = VERTICAL
+        body.addView(keys, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         buildEmojiPage()
         emojiPage.visibility = GONE
-        addView(emojiPage, LayoutParams(LayoutParams.MATCH_PARENT, dp(keysAreaDp(keyHeightDp))))
+        body.addView(emojiPage, LayoutParams(LayoutParams.MATCH_PARENT, dp(keysAreaDp(keyHeightDp))))
         buildClipPage()
         clipPage.visibility = GONE
-        addView(clipPage, LayoutParams(LayoutParams.MATCH_PARENT, dp(keysAreaDp(keyHeightDp))))
+        body.addView(clipPage, LayoutParams(LayoutParams.MATCH_PARENT, dp(keysAreaDp(keyHeightDp))))
+        addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
+
+    /**
+     * Folded: only the strip shows, as a dictation carries on after Back or the hide-keyboard button (the keys, emoji and
+     * clipboard pages are put away until it sends or is cancelled).
+     */
+    var folded: Boolean = false
+        set(value) {
+            field = value
+            body.visibility = if (value) GONE else VISIBLE
+        }
 
     /** The strip above the keys, as thin as Gboard's: the status line (with the dictation language), and the Wirl button on the right. */
     private fun buildStrip(): View {
