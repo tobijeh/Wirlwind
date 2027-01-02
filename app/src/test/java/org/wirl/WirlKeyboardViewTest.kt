@@ -113,6 +113,58 @@ class WirlKeyboardViewTest {
         e.recycle()
     }
 
+    private fun keyLabelled(root: View, label: String): View? {
+        if (root is android.widget.TextView && root.text.toString() == label) return root
+        if (root is android.view.ViewGroup) for (i in 0 until root.childCount) keyLabelled(root.getChildAt(i), label)?.let { return it }
+        return null
+    }
+
+    private fun letters(shifted: Boolean) = KeyboardLayouts.rows(KeyboardPage.LETTERS, KeyboardLanguage.ENGLISH, FieldKind.TEXT, shifted)
+
+    @Test fun capitalsGoingOffRelabelTheSameKeysSoAFingerOnOneIsntLost() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        view.showKeys(letters(shifted = true), ShiftState.Mode.ONCE)
+        val o = keyLabelled(view.keys, "O")!!
+        // A finger goes down on O while capitals go off (the first letter of a sentence was just typed).
+        touch(o, MotionEvent.ACTION_DOWN, 10f)
+        view.showKeys(letters(shifted = false), ShiftState.Mode.OFF)
+        assertTrue("the same key view, now lower case", keyLabelled(view.keys, "o") === o)
+        touch(o, MotionEvent.ACTION_UP, 10f)
+        assertEquals(listOf<KeyAction>(KeyAction.Text("o")), recorder.keys)
+    }
+
+    @Test fun aLetterTypesWhenTheFingerLiftsEvenAfterRollingOffIt() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        view.showKeys(letters(shifted = false))
+        val o = keyLabelled(view.keys, "o")!!
+        touch(o, MotionEvent.ACTION_DOWN, 10f)
+        touch(o, MotionEvent.ACTION_UP, -200f)
+        assertEquals(listOf<KeyAction>(KeyAction.Text("o")), recorder.keys)
+    }
+
+    @Test fun aTouchInTheTopOfTheRowBelowStillTypesTheKeyAbove() {
+        val recorder = Recorder()
+        val view = WirlKeyboardView(context, recorder)
+        view.showKeys(letters(shifted = false))
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val o = keyLabelled(view.keys, "o")!!
+        val l = keyLabelled(view.keys, "l")!!
+        val oRow = o.parent as View
+        val lRow = l.parent as View
+        // Just inside the top of L's row, under O.
+        val x = oRow.left + o.left + o.width / 2f
+        val y = lRow.top + 4f
+        listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEach { action ->
+            val e = MotionEvent.obtain(0L, 0L, action, x, y, 0)
+            view.keys.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        assertEquals(listOf<KeyAction>(KeyAction.Text("o")), recorder.keys)
+    }
+
     private fun holdAsk(view: WirlKeyboardView) {
         touch(view.askButton, MotionEvent.ACTION_DOWN, 10f)
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
