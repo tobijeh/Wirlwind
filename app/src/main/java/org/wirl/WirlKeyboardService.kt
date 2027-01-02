@@ -144,7 +144,6 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         if (!restarting) clearUndo()
         // Say still listening from another field or app: the keyboard comes back as the strip, swiped up for the keys.
         if (!restarting && state != State.IDLE && !asking) fold(animate = false)
-        updatePill()
         selStart = info.initialSelStart
         selEnd = info.initialSelEnd
         showing = true
@@ -167,7 +166,6 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         showing = false
         // Still listening: the keyboard comes back folded in the next field or app. Idle: it opens in full next time.
         if (state == State.IDLE) unfold()
-        updatePill()
         runCatching { clipboard.removePrimaryClipChangedListener(clipListener) }
         // Say carries on with the keyboard closed (the microphone service and its notification keep it going);
         // an Ask is dropped.
@@ -175,7 +173,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         super.onFinishInputView(finishingInput)
         // Hidden by the app while Say listens, with the same text box still open: many apps put the keyboard away as
         // soon as the page scrolls. It comes straight back as the strip, so Send stays in reach. Not when the text
-        // box went away (finishingInput: the home screen, another app), where the floating pill shows instead, and
+        // box went away (finishingInput: the home screen, another app), where the notification shows it still listens, and
         // not more than once a second, so an app that keeps hiding it doesn't make it flicker.
         if (!finishingInput && state != State.IDLE && !asking && !hidingOnPurpose) {
             val now = System.currentTimeMillis()
@@ -205,7 +203,6 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
 
     override fun onDestroy() {
         if (active === this) active = null
-        pill.hide()
         runCatching { clipboard.removePrimaryClipChangedListener(historyListener) }
         showing = false
         discard("keyboard closed")
@@ -857,14 +854,6 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         refreshStrip()
     }
 
-    /** The floating Send pill, shown while Say listens with the keyboard hidden. */
-    private val pill by lazy { ListeningPill(this, onSend = { sendFromNotification() }) }
-
-    /** Shows the floating pill while Say listens or works with the keyboard hidden; hides it otherwise. */
-    private fun updatePill() {
-        if (state != State.IDLE && !asking && !showing) pill.show(working = state == State.PROCESSING) else pill.hide()
-    }
-
     /** The notification's Send, with no text box open: what was said goes through cleanup onto the clipboard. */
     fun sendFromNotification() {
         if (state == State.RECORDING) stopDictation()
@@ -883,7 +872,6 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         DictationTones.play(DictationTones.END)
         state = State.PROCESSING
         view?.setWirlState(BubbleView.State.BUSY)
-        updatePill()
         refreshStrip()
         current.stop(stopTappedAt) { outcome -> handler.post { finishRecording(current, outcome) } }
     }
@@ -1174,8 +1162,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     /** Back to idle after a dictation: a green check for a moment when text went in, and a message if there is one. */
     private fun finish(inserted: Boolean, message: String?) {
         state = State.IDLE
-        updatePill()
-        // Sent from the floating pill or the notification, with no keyboard to show it: say where it went.
+        // Sent from the notification, with no keyboard to show it: say where it went.
         if (!showing && message != null) android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
         asking = false
         job = null
@@ -1279,7 +1266,6 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         }
         state = State.IDLE
         asking = false
-        updatePill()
         view?.setWirlState(BubbleView.State.IDLE)
         refreshStrip()
         // Cancelled while folded by Back: the keyboard was on its way out, so it goes now. Folded any other way, the full
