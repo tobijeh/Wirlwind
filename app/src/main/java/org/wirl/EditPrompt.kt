@@ -16,7 +16,8 @@ object EditPrompt {
 - "Cantonese" means written Cantonese in traditional characters, the way people text in Hong Kong (係, 唔, 嘅, 咗, 佢), unless the instruction asks for formal written Chinese. "Mandarin" or "Chinese" means simplified characters unless the instruction says otherwise. Use full-width punctuation in Chinese text.
 - Requests about format or tone (an email, a list, paragraphs, shorter, more polite, more casual) change the layout and wording but keep every point the user made. Never invent facts, names, dates, times or promises. An email greeting or sign-off may use a name that appears in the text; otherwise keep it generic or leave it out.
 - When asked to fix spelling, grammar or a wrong word, fix only what is wrong and leave everything else exactly as it is.
-- Your whole reply goes into the text box as it is. Never explain, think out loud, restate the instruction, ask a question or comment on the text. If you can't tell what the instruction wants, or it isn't something you can do to the text, reply with exactly <unclear/> and nothing else.
+- Start your reply with <action>one verb ending in -ing and its object</action>, two to four words, saying what you did (for example: <action>Bolding Thursday</action>, <action>Deleting the last sentence</action>, <action>Fixing typos</action>, <action>Translating the text</action>). Wirl shows it on the keyboard and removes it. Leave it out only when you reply with <unclear/>.
+- Everything after the action goes into the text box as it is. Never explain, think out loud, restate the instruction, ask a question or comment on the text. If you can't tell what the instruction wants, or it isn't something you can do to the text, reply with <unclear/> followed by a few words saying what you couldn't tell (for example: <unclear/> which word to change?), and nothing else.
 - If the instruction asks to delete, clear or erase all of the text (or all of the selected text), reply with exactly <empty/> and nothing else. Never reply with nothing.
 - If <text> is empty, write new text that does what the instruction asks, in the language of the instruction unless it names another.
 - If the instruction is a question about the text rather than a change, reply with the text changed as the question implies, or unchanged if it implies no change. Never reply with an answer or a comment in place of the text.
@@ -50,8 +51,24 @@ object EditPrompt {
      * instruction means, a mishearing, a question back) with words that aren't in the [instruction] or the [text].
      * Such a reply is never typed into the box.
      */
+    private val ACTION = Regex("<action>([^<\\n]{0,80})</action>[ \\t]*\\r?\\n?")
+
+    /** What Claude says it did ("Bolding Thursday"), one verb and its object, for the keyboard's strip; null when none. */
+    fun action(reply: String): String? =
+        ACTION.find(reply)?.groupValues?.get(1)?.trim()?.take(40)?.takeIf { it.isNotBlank() }
+
+    /** [reply] without its <action> label: the text that goes into the box. */
+    fun withoutAction(reply: String): String = ACTION.replace(reply, "")
+
+    /** The few words after <unclear/> saying what Claude couldn't tell, for the keyboard's strip; null when it gave none. */
+    fun unclearReason(reply: String): String? {
+        val trimmed = withoutAction(reply).trim()
+        if (!trimmed.startsWith(UNCLEAR)) return null
+        return trimmed.removePrefix(UNCLEAR).lineSequence().firstOrNull()?.trim()?.trim('(', ')', '"', '“', '”')?.take(80)?.takeIf { it.isNotBlank() }
+    }
+
     fun isUnclear(reply: String, instruction: String, text: String): Boolean {
-        val trimmed = reply.trim()
+        val trimmed = withoutAction(reply).trim()
         if (trimmed == UNCLEAR || trimmed.startsWith(UNCLEAR)) return true
         val said = (instruction + "\n" + text).lowercase()
         val firstLine = trimmed.lineSequence().firstOrNull().orEmpty()
@@ -129,7 +146,7 @@ object FieldEdit {
      * A reply for a whole field drops trailing whitespace; a selected part keeps the selection's outer spacing.
      */
     fun replacement(span: Span, reply: String): String? {
-        val trimmed = reply.trim()
+        val trimmed = EditPrompt.withoutAction(reply).trim()
         // Asked to delete it all: Claude says so with the marker, since an empty reply means a failed or refused edit.
         if (trimmed == EditPrompt.DELETE_ALL) return "".takeIf { span.text.isNotEmpty() }
         if (trimmed.isEmpty()) return null

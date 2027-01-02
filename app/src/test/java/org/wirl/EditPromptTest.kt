@@ -83,6 +83,24 @@ class EditPromptTest {
         assertTrue("the prompt tells Claude how to say it", EditPrompt.CORE.contains("reply with exactly <empty/>"))
     }
 
+    @Test fun theActionLabelIsShownOnTheStripAndNeverTyped() {
+        val reply = "<action>Bolding Thursday</action>\nThe meeting is on <b>Thursday</b>."
+        assertEquals("Bolding Thursday", EditPrompt.action(reply))
+        assertEquals("The meeting is on <b>Thursday</b>.", EditPrompt.withoutAction(reply))
+        val span = FieldEdit.target("The meeting is on Thursday.", -1, -1)
+        assertEquals("The meeting is on <b>Thursday</b>.", FieldEdit.replacement(span, reply))
+        assertEquals("", FieldEdit.replacement(span, "<action>Deleting everything</action><empty/>"))
+        assertEquals(null, EditPrompt.action("Just text"))
+        assertFalse(EditPrompt.isUnclear(reply, "make Thursday bold", "The meeting is on Thursday."))
+    }
+
+    @Test fun anUnclearReplySaysWhatWasUnclearForTheStrip() {
+        assertEquals("which word to change?", EditPrompt.unclearReason("<unclear/> which word to change?"))
+        assertEquals(null, EditPrompt.unclearReason("<unclear/>"))
+        assertEquals(null, EditPrompt.unclearReason("Meet at 5."))
+        assertTrue(EditPrompt.isUnclear("<unclear/> which word to change?", "change the word", "Meet at 5."))
+    }
+
     @Test fun aReplyThatTalksAboutTheTaskIsNeverTyped() {
         val text = "- Make it shorter.\n- Make the heading bolded, underline this word."
         val instruction = "Separate the list in the last bullet into each one. Claws with their own bullets"
@@ -101,7 +119,7 @@ class EditPromptTest {
         assertFalse(EditPrompt.isUnclear("Hi Sam,\n\nCould you clarify the budget numbers?", "turn this into an email", "ask sam about the budget"))
         assertTrue(EditPrompt.isUnclear("Here's the revised text:\n\nMeet at 5.", "fix it", "meet at 5"))
         assertTrue(EditPrompt.isUnclear("I'm not sure what you mean by the purple one.", "the purple one", "Meet at 5."))
-        assertTrue("the prompt tells Claude how to say it", EditPrompt.CORE.contains("reply with exactly <unclear/>"))
+        assertTrue("the prompt tells Claude how to say it", EditPrompt.CORE.contains("reply with <unclear/> followed by a few words"))
     }
 
     @Test fun aSelectedPartKeepsItsOuterSpacing() {

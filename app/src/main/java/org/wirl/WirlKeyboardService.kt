@@ -706,13 +706,20 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         refreshAttachment()
         // Only messages that need attention (a result like "Raw: cleanup failed", or why dictation can't start). Otherwise
         // the strip stays empty: the button, its pill and its spinner say the rest.
-        v.status.text = message ?: if (state == State.IDLE && blocked != null) getString(blocked) else ""
+        // Ask says where it is in the strip (listening, what it heard, thinking, thinking harder), so the user can see what
+        // went wrong and try again: the space the strip has, used as a small "what Claude is doing" line.
+        v.status.text = message ?: (if (state != State.IDLE) step else null) ?: if (state == State.IDLE && blocked != null) getString(blocked) else ""
         // A blocked button says where to fix it: tapping the line opens Wirl.
         v.status.setOnClickListener(
-            if (blocked != null && blocked != R.string.keyboard_password_field && state == State.IDLE) {
-                View.OnClickListener { openWirl() }
-            } else {
-                null
+            when {
+                blocked != null && blocked != R.string.keyboard_password_field && state == State.IDLE -> View.OnClickListener { openWirl() }
+                // After an Ask, a tap on the line shows what it heard, for when the result isn't what was meant.
+                lastHeard != null && state == State.IDLE -> View.OnClickListener {
+                    lastHeard?.let { refreshStrip(getString(R.string.keyboard_step_heard, quote(it))) }
+                    handler.removeCallbacks(backToIdle)
+                    handler.postDelayed(backToIdle, MESSAGE_MS)
+                }
+                else -> null
             },
         )
     }
@@ -847,6 +854,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             now = { System.currentTimeMillis() },
         ).also { it.begin() }
         state = State.RECORDING
+        // No "Listening…": the pulsing pill already says it (the owner's call).
+        step = null
         view?.askActive = asking
         view?.setWirlState(BubbleView.State.RECORDING)
         QuickSwitch.startLabel(ModelCycle.canSwitch(prefs.activeModels, chosen) { WhisperApp.store(this).isReady(it.spec) }, chosen)
@@ -899,7 +908,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
                     DictationError.messageFor(DictationError.NO_SPEECH, null),
                     DiagnosticsText.attempt(timing, listOf(DiagnosticsText.section("ENGINE", engine.lines()), DiagnosticsText.section("TRANSCRIPT", listOf("no words spoken", "raw: ${Visible.mark(outcome.text)}"))), soundLines),
                 )
-                finish(inserted = false, message = null)
+                // Ask says it heard nothing, so the user knows to try again; dictation stays quiet, as the bubble does.
+                finish(inserted = false, message = if (asking) getString(R.string.keyboard_step_no_words) else null)
             }
             return
         }
@@ -1005,6 +1015,8 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         val picked = AskContext.pick(clipPage(), now)
         val clipboardText = picked.texts.map { EditPrompt.clipboardItem(it.text.orEmpty(), AskContext.age(it.at, now), it.pinned) }
         val photoEntry = attachedPhoto
+        lastHeard = instruction
+        showStep(getString(R.string.keyboard_step_thinking))
         job = scope.launch {
             var claude: ClaudeCallTiming? = null
             val images = withContext(Dispatchers.IO) {
@@ -1023,7 +1035,9 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             askLines += "clipboard sent: ${picked.texts.size} copies, ${images.size} of ${picked.images.size} pictures" +
                 images.joinToString("") { " (${it.width}×${it.height})" }
             val reply = runCatching {
-                ClaudeClient.edit(this@WirlKeyboardService, instruction, span.text, span.part, images, clipboardText, photo) { claude = it }
+                ClaudeClient.edit(this@WirlKeyboardService, instruction, span.text, span.part, images, clipboardText, photo, onRetry = {
+                    handler.post { if (state == State.PROCESSING) showStep(getString(R.string.keyboard_step_harder)) }
+                }) { claude = it }
             }
             // The attached photo goes with one Ask, then it's done.
             if (photoEntry != null && reply.isSuccess && attachedPhoto == photoEntry) attachedPhoto = null
@@ -1040,7 +1054,11 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             if (EditPrompt.isUnclear(reply.getOrThrow(), instruction, span.text)) {
                 askLines += "reply: unclear (${reply.getOrThrow().length} characters, not applied)"
                 record("Ask Claude: unclear", DiagnosticsText.attempt(timing(claude), listOf(DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines))
-                finish(inserted = false, message = null)
+                val why = EditPrompt.unclearReason(reply.getOrThrow())
+                finish(
+                    inserted = false,
+                    message = if (why != null) getString(R.string.keyboard_step_unclear, why) else getString(R.string.keyboard_step_unclear),
+                )
                 view?.flashAskUnsure()
                 return@launch
             }
@@ -1068,8 +1086,14 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             ic.endBatchEdit()
             undo = FieldEdit.Undo(key, span.start, styledPart, styledReply.toString())
             askLines += "applied: yes"
+            // Claude's own few words on what it did ("Bolding Thursday"), else a plain word.
+            val done = EditPrompt.action(reply.getOrThrow()) ?: when {
+                replacement.isEmpty() -> getString(R.string.keyboard_step_cleared)
+                RichText.hasTags(replacement) -> getString(R.string.keyboard_step_formatted)
+                else -> getString(R.string.keyboard_step_edited)
+            }
             record("Changed by Ask Claude", DiagnosticsText.attempt(timing(claude), listOf(DiagnosticsText.section("ENGINE", engine.lines()), DiagnosticsText.section("ASK CLAUDE", askLines)), soundLines))
-            finish(inserted = true, message = null)
+            finish(inserted = true, message = done)
         }
     }
 
@@ -1102,6 +1126,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         }
         val key = fieldKey()
         state = State.PROCESSING
+        step = getString(R.string.keyboard_step_cleaning)
         asking = true
         view?.askActive = true
         view?.setWirlState(BubbleView.State.BUSY)
@@ -1152,7 +1177,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
             undo = FieldEdit.Undo(key, span.start, span.text, replacement)
             lines += "applied: yes"
             entry("Cleaned up by holding Ask", claude, null)
-            finish(inserted = true, message = null)
+            finish(inserted = true, message = getString(R.string.keyboard_step_cleaned))
         }
     }
 
@@ -1180,7 +1205,22 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     }
 
     /** Back to idle after a dictation: a green check for a moment when text went in, and a message if there is one. */
+    /** Ask's current step for the strip ("Listening…", "Thinking… “…”"), or null for dictation and when idle. */
+    private var step: String? = null
+
+    private fun showStep(text: String?) {
+        step = text
+        refreshStrip()
+    }
+
+    /** Ask's last spoken instruction: tapping the strip's line shows it, to check what was heard. */
+    private var lastHeard: String? = null
+
+    /** A spoken instruction, short enough to quote in the strip. */
+    private fun quote(said: String): String = said.trim().let { if (it.length > 60) it.take(57).trimEnd() + "…" else it }
+
     private fun finish(inserted: Boolean, message: String?) {
+        step = null
         state = State.IDLE
         // Sent from the notification, with no keyboard to show it: say where it went.
         if (!showing && message != null) android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
@@ -1272,6 +1312,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     /** Stops whatever is recording or cleaning up and throws it away: nothing is typed. [reason] goes to Diagnostics. */
     private fun discard(reason: String) {
         val active = state != State.IDLE
+        step = null
         job?.cancel()
         job = null
         whisper?.cancel()
