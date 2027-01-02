@@ -136,6 +136,15 @@ class Prefs(context: Context) {
         get() = plain.getBoolean(KEY_KEYBOARD_AUTOCORRECT, true)
         set(value) = plain.edit().putBoolean(KEY_KEYBOARD_AUTOCORRECT, value).apply()
 
+    /**
+     * What holding Ask on the Wirl keyboard does (Settings › Keyboard): cleans up the text in the box at once (true, the
+     * default), or listens while held and sends the instruction on release (false, walkie-talkie). A tap always starts an
+     * instruction.
+     */
+    var askHoldCleans: Boolean
+        get() = plain.getBoolean(KEY_ASK_HOLD_CLEANS, true)
+        set(value) = plain.edit().putBoolean(KEY_ASK_HOLD_CLEANS, value).apply()
+
     /** Emoji recently typed on the Wirl keyboard, most recent first. Not a setting, so Reset to defaults keeps it. */
     var recentEmoji: List<String>
         get() = plain.getString(KEY_RECENT_EMOJI, null)?.split(' ')?.filter { it.isNotEmpty() }.orEmpty()
@@ -309,6 +318,7 @@ class Prefs(context: Context) {
         const val KEY_KEYBOARD_LANGUAGE = "keyboard_language"
         const val KEY_KEYBOARD_HEIGHT = "keyboard_height"
         const val KEY_KEYBOARD_AUTOCORRECT = "keyboard_autocorrect"
+        const val KEY_ASK_HOLD_CLEANS = "keyboard_ask_hold_cleans"
         const val KEY_KEYBOARD_LANGUAGES = "keyboard_languages"
         const val KEY_RECENT_EMOJI = "recent_emoji"
         const val KEY_MUTED_STREAMS = "muted_streams"
@@ -329,7 +339,7 @@ class Prefs(context: Context) {
         val RESETTABLE_KEYS = listOf(
             KEY_BUBBLE_ENABLED, KEY_BUBBLE_X, KEY_BUBBLE_Y, KEY_BUBBLE_SIZE, KEY_BUBBLE_OPACITY, KEY_BUBBLE_ICON,
             KEY_SHOW_DONE_CHECK, KEY_STYLE_NOTES, KEY_DICTATION_CLEANUP,
-            KEY_DICTATION_LANGUAGE, KEY_PROMPT, KEY_DICTATION_ENGINE, KEY_WHISPER_MODEL, KEY_ACTIVE_MODELS, KEY_KEYBOARD_LANGUAGE, KEY_KEYBOARD_HEIGHT, KEY_KEYBOARD_AUTOCORRECT, KEY_KEYBOARD_LANGUAGES, KEY_ALLOW_MOBILE_DATA,
+            KEY_DICTATION_LANGUAGE, KEY_PROMPT, KEY_DICTATION_ENGINE, KEY_WHISPER_MODEL, KEY_ACTIVE_MODELS, KEY_KEYBOARD_LANGUAGE, KEY_KEYBOARD_HEIGHT, KEY_KEYBOARD_AUTOCORRECT, KEY_ASK_HOLD_CLEANS, KEY_KEYBOARD_LANGUAGES, KEY_ALLOW_MOBILE_DATA,
             KEY_DEVELOPER_OPTIONS, KEY_WHISPER_THREADS,
         )
         const val KEY_PACK_PREFIX = "onDevicePack_"

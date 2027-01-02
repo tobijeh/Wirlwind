@@ -67,6 +67,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         fun onCancelTap()
         /** A word in the suggestion strip was tapped. [asTyped] is true for the word exactly as typed (keep it). */
         fun onSuggestionTap(word: String, asTyped: Boolean) = Unit
+        /** Ask was held while [askHoldCleans]: clean up the text in the box, with nothing to say. */
+        fun onAskHold() = Unit
         /** A long press on 🌐: the system keyboard picker. */
         fun onLanguageKeyLongPress()
     }
@@ -93,6 +95,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     internal val sayPill: LinearLayout get() = say.root
     internal val sayLabel: TextView get() = say.label
     internal val askButton: LinearLayout get() = ask.root
+
+    /** Holding Ask cleans up the text at once (true, the default), or listens while held (false, walkie-talkie). */
+    var askHoldCleans = true
     internal val askIcon: ImageView get() = ask.glyph
 
     /** True when the recording (and the work after it) belongs to Ask: that pill lights up, not Say. Set by the service. */
@@ -182,7 +187,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         val strip = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4f), 0, dp(6f), 0)
+            // No padding on the right: Say lines up with the keys' right edge (its badge room is the only gap), which leaves
+            // more of the strip for word suggestions.
+            setPadding(dp(4f), 0, 0, 0)
         }
         status.apply {
             setTextColor(color(R.color.settings_text_secondary))
@@ -280,7 +287,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         suggestionBar.orientation = HORIZONTAL
         suggestionBar.gravity = Gravity.CENTER_VERTICAL
         suggestionBar.visibility = GONE
-        strip.addView(suggestionBar, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(6f) })
+        strip.addView(suggestionBar, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(4f) })
         // On the right, like Gboard's microphone, so sliding it left to cancel has room, as with the bubble.
         val size = dp(BUTTON_DP)
         languageBadge.apply {
@@ -1243,6 +1250,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         private var swiped = false
         private var moved = false
         private var holding = false
+        private var cleaned = false
         private var wasRecording = false
         private var pressed: View? = null
 
@@ -1251,8 +1259,14 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         private val startHold = Runnable {
             val v = pressed ?: return@Runnable
             if (moved || swiped || recording) return@Runnable
-            holding = true
             v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            if (!forSay && askHoldCleans) {
+                // Holding Ask cleans up the text box; letting go does nothing more.
+                cleaned = true
+                listener.onAskHold()
+                return@Runnable
+            }
+            holding = true
             toggle()
         }
 
@@ -1265,6 +1279,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     swiped = false
                     moved = false
                     holding = false
+                    cleaned = false
                     wasRecording = recording
                     pressed = v
                     v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(80).start()
@@ -1293,7 +1308,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
                     when {
                         e.actionMasked != MotionEvent.ACTION_UP -> Unit
-                        swiped -> Unit
+                        swiped || cleaned -> Unit
                         // Let go after holding: send.
                         holding -> if (recording) { tap(v); toggle() }
                         // A tap: start, or send when already recording.
@@ -1334,8 +1349,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         const val STRIP_ICON_W_DP = 32f
 
         /** Ask and Say are the same pill: this wide, [BUTTON_DP] tall, [PILL_GAP_DP] apart. */
-        const val PILL_W_DP = 76f
-        const val PILL_GAP_DP = 8f
+        const val PILL_W_DP = 66f
+        const val PILL_GAP_DP = 6f
         const val FACE_DP = 20f
 
         /** Room right of the Say pill for the language badge that hangs off its corner. */
