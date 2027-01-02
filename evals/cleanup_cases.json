@@ -211,5 +211,17 @@
     "category": "addresses",
     "input": "The link is w w w dot example dot com slash pricing",
     "expected": "The link is www.example.com/pricing. The web address is written as a URL, lowercase, with no spaces."
+  },
+  {
+    "id": "no-dot-dot-dot-lol",
+    "category": "spoken-commands",
+    "input": "no, dot dot dot, L O L",
+    "expected": "no... lol. The word 'no' is kept, followed by an ellipsis (...) and the word 'lol' (capital N or all-caps LOL also fine). Nothing is dropped and no other words are added."
+  },
+  {
+    "id": "haha-no-spelled",
+    "category": "spoken-commands",
+    "input": "haha no dot dot dot that is not what I meant O M G",
+    "expected": "Haha no... that's not what I meant, omg. 'no' is kept as a reaction, 'dot dot dot' becomes an ellipsis, and the spelled letters become the word omg."
   }
 ]
