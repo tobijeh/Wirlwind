@@ -60,6 +60,7 @@ object ClaudeClient {
         images: List<AskScreenshot.Image> = emptyList(),
         clipboard: List<String> = emptyList(),
         photo: AskScreenshot.Image? = null,
+        onRetry: () -> Unit = {},
         onTiming: (ClaudeCallTiming) -> Unit = {},
     ): String = withContext(Dispatchers.IO) {
         val prefs = Prefs(context)
@@ -74,8 +75,12 @@ object ClaudeClient {
         val pictures = listOfNotNull(photo) + images
         val first = ClaudeApi().edit(key, system, turn, pictures, ClaudeApi.ASK_EFFORT, onTiming)
         // Not sure what was meant: think harder once before the Ask pill says "Unclear".
-        if (!EditPrompt.isUnclear(first, instruction, text)) first
-        else ClaudeApi().edit(key, system, turn, pictures, ClaudeApi.ASK_RETRY_EFFORT, onTiming)
+        if (!EditPrompt.isUnclear(first, instruction, text)) {
+            first
+        } else {
+            onRetry()
+            ClaudeApi().edit(key, system, turn, pictures, ClaudeApi.ASK_RETRY_EFFORT, onTiming)
+        }
     }
 
     /** Opens the connection to Claude in the background, so the first dictation doesn't pay for the handshake. */
