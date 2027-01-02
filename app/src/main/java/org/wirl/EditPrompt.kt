@@ -31,26 +31,33 @@ object EditPrompt {
     /** Claude's whole reply when it couldn't tell what the instruction wanted: nothing changes, Ask says it's unsure. */
     const val UNCLEAR = "<unclear/>"
 
-    /** Phrases only a reply that talks about the task uses, rather than the edited text itself. */
-    private val COMMENTARY = Regex(
-        "\\b(the instruction|the user|the speaker|likely a mishearing|probably a mishearing|is a mishearing|" +
-            "i'm not sure what|i am not sure what|could you clarify|can you clarify|please clarify|it's unclear|it is unclear|" +
-            "you want me to|did you mean|i think you mean|here is the|here's the (?:revised|edited|updated|text)|" +
-            "the (?:revised|edited|updated) text)\\b",
-        RegexOption.IGNORE_CASE,
+    /** Phrases only a reply that talks about the task uses, anywhere near its start: never in a real message. */
+    private val COMMENTARY = Regex("\\b(the instruction|a mishearing|misheard as)\\b", RegexOption.IGNORE_CASE)
+
+    /**
+     * How a reply that talks to the user instead of editing opens: its first line. Only the first line, so a message
+     * that asks "could you clarify…" further down, or an email that says "here is the report", is still typed.
+     */
+    private val OPENING = Regex(
+        "^(the user\\b|the speaker\\b|i'm not sure what|i am not sure what|it's unclear|it is unclear|" +
+            "(could|can) you clarify|please clarify|did you mean|" +
+            "here(?: is|'s) (?:the|your) (?:revised|edited|updated|corrected|new|finished|reformatted)?\\s*(?:text|version|message)[^\\n]*:\\s*$)",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE),
     )
 
     /**
-     * True when Claude's [reply] isn't a finished text: the <unclear/> marker, or it opens by talking about the task (what
-     * the instruction means, a mishearing, a question back) with words that aren't in the [instruction] or the [text].
+     * True when Claude's [reply] isn't a finished text: the <unclear/> marker, or it talks about the task (what the
+     * instruction means, a mishearing, a question back) with words that aren't in the [instruction] or the [text].
      * Such a reply is never typed into the box.
      */
     fun isUnclear(reply: String, instruction: String, text: String): Boolean {
         val trimmed = reply.trim()
         if (trimmed == UNCLEAR || trimmed.startsWith(UNCLEAR)) return true
-        val opening = trimmed.take(400)
         val said = (instruction + "\n" + text).lowercase()
-        return COMMENTARY.findAll(opening).any { it.value.lowercase() !in said }
+        val firstLine = trimmed.lineSequence().firstOrNull().orEmpty()
+        val opening = OPENING.find(firstLine)?.value?.lowercase()
+        if (opening != null && opening.trimEnd(':', ' ') !in said) return true
+        return COMMENTARY.findAll(trimmed.take(400)).any { it.value.lowercase() !in said }
     }
 
     /** Claude's whole reply when the instruction was to delete all the text. */
