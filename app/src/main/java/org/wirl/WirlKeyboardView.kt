@@ -68,6 +68,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         fun onSuggestionTap(word: String, asTyped: Boolean) = Unit
         /** Ask was held while [askHoldCleans]: clean up the text in the box, with nothing to say. */
         fun onAskHold() = Unit
+
+        /** A finger went down on a character key, [offset] rows below the key's centre (for [TouchLift]). */
+        fun onKeyTouched(offset: Float) = Unit
         /** A long press on 🌐: the system keyboard picker. */
         fun onLanguageKeyLongPress()
     }
@@ -133,12 +136,15 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     private val stripStart = LinearLayout(context)
     /**
      * The key rows. A finger lands a little below where its owner aims (the touch point is the pad's centre, the eye aims
-     * with the tip), so a press meant for O came out as L. Touches are moved up by [TOUCH_LIFT] of a row before they find
-     * their key, never above the top row: each key answers from a quarter of a row lower than it's drawn.
+     * with the tip), so a press meant for O came out as L. Touches are moved up by [touchLift] of a row before they find
+     * their key, never above the top row. The keyboard learns the person's own offset ([TouchLift]).
      */
     internal val keys = object : LinearLayout(context) {
         override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-            val lift = minOf(dp((keyHeightDp + 2 * KEY_GAP_DP) * TOUCH_LIFT).toFloat(), ev.getY(ev.actionIndex) - 1f).coerceAtLeast(0f)
+            val full = dp((keyHeightDp + 2 * KEY_GAP_DP) * touchLift).toFloat()
+            val lift = minOf(full, ev.getY(ev.actionIndex) - 1f).coerceAtLeast(0f)
+            liftNow = lift
+            liftFull = lift >= full - 0.5f
             ev.offsetLocation(0f, -lift)
             return super.dispatchTouchEvent(ev).also { ev.offsetLocation(0f, lift) }
         }
@@ -481,6 +487,13 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         }
     }
 
+    /** The share of a row a touch is moved up, learned as the person types ([TouchLift]). */
+    var touchLift = TouchLift.START
+
+    /** The lift the current touch got, and whether it was the full amount (not cut short at the top row). */
+    private var liftNow = 0f
+    private var liftFull = true
+
     /** The rows on screen, to tell a change of capitals from a new layout. */
     private var shownRows: List<List<Key>> = emptyList()
 
@@ -549,6 +562,8 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     v.isPressed = true
                     val key = keyOf(v, fallback)
                     if (key.label.length == 1) showPreview(v, key.label)
+                    // Where the finger really landed, against the key's centre, for learning this person's aim.
+                    if (liftFull && v.height > 0) listener.onKeyTouched((e.y + liftNow - v.height / 2f) / v.height)
                     if (key.longPress != null) handler.postDelayed(hold, android.view.ViewConfiguration.getLongPressTimeout().toLong())
                 }
                 MotionEvent.ACTION_UP -> {
@@ -1556,8 +1571,6 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         /** One breath of the listening pill, light to deep purple (and back). */
         const val PULSE_MS = 650L
 
-        /** How far a touch on the keys is moved up to meet where the finger aimed, as a share of a row (about 13 dp). */
-        const val TOUCH_LIFT = 0.25f
 
         /** The other pill while one listens or works. */
         const val OFF_ALPHA = 0.6f
