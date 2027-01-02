@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The key a keyboard key view types now (it changes in place when capitals go on or off). -->
     <item name="keyboard_key" type="id" />
+    <item name="learnedBack" type="id" />
+    <item name="learnedForgetAll" type="id" />
 </resources>

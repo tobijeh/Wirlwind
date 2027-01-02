@@ -101,6 +101,28 @@ data class LearnedWords(
         )
     }
 
+    /** The words it keeps as typed, A to Z. */
+    fun knownWords(): List<String> = counts.filter { it.value >= KNOWN_AFTER }.keys.sorted()
+
+    /** The corrections it won't make, as (typed, correction), A to Z. */
+    fun blockedFixes(): List<Pair<String, String>> =
+        rejected.flatMap { (typed, fixes) -> fixes.map { typed to it } }.sortedWith(compareBy({ it.first }, { it.second }))
+
+    /** Forgets [word]: it's treated as a typo again, and corrections it blocked are allowed again. */
+    fun forget(word: String): LearnedWords {
+        val w = word.lowercase()
+        return copy(counts = counts - w, rejected = rejected - w)
+    }
+
+    /** Lets the keyboard correct [typed] to [correction] again. */
+    fun allow(typed: String, correction: String): LearnedWords {
+        val t = typed.lowercase()
+        val left = rejected[t].orEmpty() - correction.lowercase()
+        return copy(rejected = if (left.isEmpty()) rejected - t else rejected + (t to left))
+    }
+
+    val isEmpty: Boolean get() = knownWords().isEmpty() && rejected.isEmpty()
+
     fun toJson(): String = JSONObject().apply {
         put("counts", JSONObject(counts as Map<*, *>))
         put("rejected", JSONObject().apply { rejected.forEach { (k, v) -> put(k, JSONArray(v.toList())) } })
