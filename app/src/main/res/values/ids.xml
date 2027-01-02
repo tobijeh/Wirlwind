@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <item name="keyboard_key" type="id" />
     <item name="learnedBack" type="id" />
     <item name="learnedForgetAll" type="id" />
 </resources>

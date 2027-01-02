@@ -131,7 +131,18 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
     internal val suggestionBar = LinearLayout(context)
     /** The strip's left side: clipboard or ✕, undo, the clipboard chip and the status line. */
     private val stripStart = LinearLayout(context)
-    internal val keys = LinearLayout(context)
+    /**
+     * The key rows. A finger lands a little below where its owner aims (the touch point is the pad's centre, the eye aims
+     * with the tip), so a press meant for O came out as L. Touches are moved up by [TOUCH_LIFT] of a row before they find
+     * their key, never above the top row: each key answers from a quarter of a row lower than it's drawn.
+     */
+    internal val keys = object : LinearLayout(context) {
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+            val lift = minOf(dp((keyHeightDp + 2 * KEY_GAP_DP) * TOUCH_LIFT).toFloat(), ev.getY(ev.actionIndex) - 1f).coerceAtLeast(0f)
+            ev.offsetLocation(0f, -lift)
+            return super.dispatchTouchEvent(ev).also { ev.offsetLocation(0f, lift) }
+        }
+    }
     internal val emojiPage = LinearLayout(context)
     private val emojiGrid = RecyclerView(context)
     internal val emojiTabs = LinearLayout(context)
@@ -449,6 +460,14 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         clipPage.visibility = GONE
         showClipboardOpen(false)
         keys.visibility = VISIBLE
+        // Capitals going on or off (after a sentence's first letter, or at a new sentence) only relabel the keys. A
+        // rebuild would drop a finger already on the next key, so fast typing lost letters.
+        if (keys.childCount == rows.size && sameLayout(shownRows, rows)) {
+            relabel(shownRows, rows)
+            shownRows = rows
+            return
+        }
+        shownRows = rows
         keys.removeAllViews()
         for (row in rows) {
             val line = LinearLayout(context).apply { orientation = HORIZONTAL }
@@ -459,6 +478,97 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                 line.addView(view, LayoutParams(0, dp(keyHeightDp + 2 * KEY_GAP_DP), key.weight))
             }
             keys.addView(line, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    /** The rows on screen, to tell a change of capitals from a new layout. */
+    private var shownRows: List<List<Key>> = emptyList()
+
+    /** The same keys in the same places, apart from what the character keys type (case, 1 / !) and the shift key's look. */
+    private fun sameLayout(a: List<List<Key>>, b: List<List<Key>>): Boolean =
+        a.size == b.size && a.indices.all { r ->
+            a[r].size == b[r].size && a[r].indices.all { i ->
+                val x = a[r][i]
+                val y = b[r][i]
+                x.weight == y.weight && x.function == y.function && x.hint == y.hint && x.longPress == y.longPress && when {
+                    // A letter's case, or the number row's shifted symbols (1 / !).
+                    x.action is KeyAction.Text && y.action is KeyAction.Text -> true
+                    else -> x.action == y.action
+                }
+            }
+        }
+
+    /** Updates the keys in place: new letters (and what they type), and the shift and enter icons. */
+    private fun relabel(old: List<List<Key>>, new: List<List<Key>>) {
+        for (r in new.indices) {
+            val line = keys.getChildAt(r) as? ViewGroup ?: continue
+            for (i in new[r].indices) {
+                val key = new[r][i]
+                val view = line.getChildAt(i) ?: continue
+                when {
+                    key.action is KeyAction.Text -> {
+                        view.setTag(R.id.keyboard_key, key)
+                        val label = view as? TextView ?: (view as? ViewGroup)?.getChildAt(0) as? TextView
+                        label?.setTag(R.id.keyboard_key, key)
+                        if (key != old[r][i]) label?.text = key.label
+                        view.contentDescription = describe(key)
+                    }
+                    key.action == KeyAction.Shift || key.action == KeyAction.Enter ->
+                        iconFor(key.action)?.let { (view as? ImageView)?.setImageResource(it) }
+                }
+            }
+        }
+    }
+
+    /** The key a view types now: it changes in place when capitals go on or off. */
+    private fun keyOf(view: View, fallback: Key): Key = view.getTag(R.id.keyboard_key) as? Key ?: fallback
+
+    /**
+     * Touch on a letter, number or symbol: it types when the finger lifts, wherever it has slid to, so a quick tap that
+     * rolls onto the next key still counts. Holding shows the letter above the finger, and a key with a hold action
+     * (the comma's emoji) does it after the long-press time.
+     */
+    private inner class TextKeyTouch(private val fallback: Key) : OnTouchListener {
+        private var heldDone = false
+        private var pressed: View? = null
+        private val hold = Runnable {
+            val v = pressed ?: return@Runnable
+            val held = keyOf(v, fallback).longPress ?: return@Runnable
+            heldDone = true
+            hidePreview()
+            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            listener.onKey(held)
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouch(v: View, e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    heldDone = false
+                    pressed = v
+                    v.isPressed = true
+                    val key = keyOf(v, fallback)
+                    if (key.label.length == 1) showPreview(v, key.label)
+                    if (key.longPress != null) handler.postDelayed(hold, android.view.ViewConfiguration.getLongPressTimeout().toLong())
+                }
+                MotionEvent.ACTION_UP -> {
+                    handler.removeCallbacks(hold)
+                    v.isPressed = false
+                    hidePreview()
+                    if (!heldDone) {
+                        tap(v)
+                        listener.onKey(keyOf(v, fallback).action)
+                    }
+                    pressed = null
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(hold)
+                    v.isPressed = false
+                    hidePreview()
+                    pressed = null
+                }
+            }
+            return true
         }
     }
 
@@ -534,7 +644,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                     )
                 }
                 else -> {
-                    setOnClickListener { tap(it); listener.onKey(key.action) }
+                    setTag(R.id.keyboard_key, key)
+                    // Screen readers and tests click; fingers go through the touch listener below.
+                    setOnClickListener { tap(it); listener.onKey(keyOf(it, key).action) }
                     // Holding the comma opens emoji, as on Gboard.
                     key.longPress?.let { held ->
                         setOnLongClickListener {
@@ -544,16 +656,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
                             true
                         }
                     }
-                    // A single character shows above the finger while held.
-                    if (key.action is KeyAction.Text && key.label.length == 1) {
-                        setOnTouchListener { v, e ->
-                            when (e.actionMasked) {
-                                MotionEvent.ACTION_DOWN -> showPreview(v, key.label)
-                                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> hidePreview()
-                            }
-                            false
-                        }
-                    }
+                    setOnTouchListener(TextKeyTouch(key))
                 }
             }
         }
@@ -1452,6 +1555,9 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
 
         /** One breath of the listening pill, light to deep purple (and back). */
         const val PULSE_MS = 650L
+
+        /** How far a touch on the keys is moved up to meet where the finger aimed, as a share of a row (about 13 dp). */
+        const val TOUCH_LIFT = 0.25f
 
         /** The other pill while one listens or works. */
         const val OFF_ALPHA = 0.6f
