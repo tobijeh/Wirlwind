@@ -89,7 +89,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
      * Ask and Say: two matching pills. Hold to speak and let go to send, or tap to start and tap again to send; ✕ cancels.
      * Say (purple) is dictation, the Wirl button. Ask (grey) speaks an instruction for Claude about the text.
      */
-    private val say = Pill(R.color.bubble_fill, null, R.drawable.ic_wirl_glyph, R.string.keyboard_say, R.string.keyboard_wirl_button)
+    private val say = Pill(R.color.bubble_fill, null, R.drawable.ic_keyboard_say, R.string.keyboard_say, R.string.keyboard_wirl_button)
     private val ask = Pill(R.color.keyboard_key_function, R.color.settings_accent, R.drawable.ic_keyboard_ask, R.string.keyboard_ask, R.string.keyboard_ask_claude)
     internal val sayPill: LinearLayout get() = say.root
     internal val sayLabel: TextView get() = say.label
