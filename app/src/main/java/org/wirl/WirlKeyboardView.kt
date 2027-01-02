@@ -1188,7 +1188,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         val label = TextView(context)
         private val spinner = android.widget.ProgressBar(context)
         private val check = ImageView(context)
-        private val fill = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(BUTTON_DP) / 2f }
+        private val fill = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(PILL_RADIUS_DP).toFloat() }
         private var pulse: android.animation.ValueAnimator? = null
         private val restore = Runnable { label.text = wordNow() }
         var state = BubbleView.State.IDLE
@@ -1212,7 +1212,7 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
             check.setImageResource(R.drawable.ic_check)
             check.visibility = GONE
             box.addView(check, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-            root.addView(box, LayoutParams(dp(FACE_DP), dp(FACE_DP)).apply { marginEnd = dp(6f) })
+            root.addView(box, LayoutParams(dp(FACE_DP), dp(FACE_DP)).apply { marginEnd = dp(PILL_ICON_GAP_DP) })
             pillLabel(label)
             root.addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             setState(BubbleView.State.IDLE)
@@ -1387,7 +1387,11 @@ class WirlKeyboardView(context: Context, private val listener: Listener) : Linea
         const val PHOTO_THUMB_DP = 52f
 
         /** Ask and Say are the same pill: this wide, [BUTTON_DP] tall, [PILL_GAP_DP] apart. */
-        const val PILL_W_DP = 66f
+        const val PILL_W_DP = 72f
+        /** The pills' corners: rounded, a little squarer than a full capsule. */
+        const val PILL_RADIUS_DP = 12f
+        /** Between a pill's icon and its word: close, so the pair sits centred with room on both sides. */
+        const val PILL_ICON_GAP_DP = 4f
         const val PILL_GAP_DP = 6f
         const val FACE_DP = 20f
 
