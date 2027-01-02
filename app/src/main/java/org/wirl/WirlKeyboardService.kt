@@ -88,6 +88,7 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
     override fun onCreateInputView(): View = WirlKeyboardView(this, this).also {
         view = it
         it.keyHeightDp = prefs.keyboardKeyDp.toFloat()
+        it.touchLift = touchLift.value
         it.askHoldCleans = prefs.askHoldCleans
         render()
         refreshStrip()
@@ -190,7 +191,17 @@ class WirlKeyboardService : InputMethodService(), WirlKeyboardView.Listener {
         refreshSuggestions()
     }
 
+    /** This person's aim on the keys, learned as they type and saved now and then. */
+    private val touchLift by lazy { TouchLift(prefs.keyboardTouchLift) }
+
+    override fun onKeyTouched(offset: Float) = touchLift.touched(offset)
+
     override fun onKey(action: KeyAction) {
+        touchLift.keyed(delete = action == KeyAction.Delete)
+        if (touchLift.takeSave()) {
+            prefs.keyboardTouchLift = touchLift.value
+            view?.touchLift = touchLift.value
+        }
         val ic = currentInputConnection ?: return
         // Typing on means the user has moved on from Claude's change: the Undo chip goes.
         if (undo != null && action !is KeyAction.Shift && action !is KeyAction.Symbols && action !is KeyAction.MoreSymbols && action !is KeyAction.Emoji) clearUndo()

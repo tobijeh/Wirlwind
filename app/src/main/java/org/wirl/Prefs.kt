@@ -131,6 +131,11 @@ class Prefs(context: Context) {
         get() = KeyboardHeight.clamp(plain.getInt(KEY_KEYBOARD_HEIGHT, KeyboardHeight.DEFAULT_DP))
         set(value) = plain.edit().putInt(KEY_KEYBOARD_HEIGHT, KeyboardHeight.clamp(value)).apply()
 
+    /** How far the Wirl keyboard moves a touch up to meet where the finger aimed, learned as you type ([TouchLift]). */
+    var keyboardTouchLift: Float
+        get() = plain.getFloat(KEY_KEYBOARD_TOUCH_LIFT, TouchLift.START)
+        set(value) = plain.edit().putFloat(KEY_KEYBOARD_TOUCH_LIFT, value).apply()
+
     /** The Wirl keyboard fixes obvious typos as you type, and shows word suggestions (Settings › Keyboard). On by default. */
     var keyboardAutocorrect: Boolean
         get() = plain.getBoolean(KEY_KEYBOARD_AUTOCORRECT, true)
@@ -318,6 +323,7 @@ class Prefs(context: Context) {
         const val KEY_KEYBOARD_LANGUAGE = "keyboard_language"
         const val KEY_KEYBOARD_HEIGHT = "keyboard_height"
         const val KEY_KEYBOARD_AUTOCORRECT = "keyboard_autocorrect"
+        const val KEY_KEYBOARD_TOUCH_LIFT = "keyboard_touch_lift"
         const val KEY_ASK_HOLD_CLEANS = "keyboard_ask_hold_cleans"
         const val KEY_KEYBOARD_LANGUAGES = "keyboard_languages"
         const val KEY_RECENT_EMOJI = "recent_emoji"
@@ -339,7 +345,7 @@ class Prefs(context: Context) {
         val RESETTABLE_KEYS = listOf(
             KEY_BUBBLE_ENABLED, KEY_BUBBLE_X, KEY_BUBBLE_Y, KEY_BUBBLE_SIZE, KEY_BUBBLE_OPACITY, KEY_BUBBLE_ICON,
             KEY_SHOW_DONE_CHECK, KEY_STYLE_NOTES, KEY_DICTATION_CLEANUP,
-            KEY_DICTATION_LANGUAGE, KEY_PROMPT, KEY_DICTATION_ENGINE, KEY_WHISPER_MODEL, KEY_ACTIVE_MODELS, KEY_KEYBOARD_LANGUAGE, KEY_KEYBOARD_HEIGHT, KEY_KEYBOARD_AUTOCORRECT, KEY_ASK_HOLD_CLEANS, KEY_KEYBOARD_LANGUAGES, KEY_ALLOW_MOBILE_DATA,
+            KEY_DICTATION_LANGUAGE, KEY_PROMPT, KEY_DICTATION_ENGINE, KEY_WHISPER_MODEL, KEY_ACTIVE_MODELS, KEY_KEYBOARD_LANGUAGE, KEY_KEYBOARD_HEIGHT, KEY_KEYBOARD_AUTOCORRECT, KEY_KEYBOARD_TOUCH_LIFT, KEY_ASK_HOLD_CLEANS, KEY_KEYBOARD_LANGUAGES, KEY_ALLOW_MOBILE_DATA,
             KEY_DEVELOPER_OPTIONS, KEY_WHISPER_THREADS,
         )
         const val KEY_PACK_PREFIX = "onDevicePack_"

@@ -1,0 +1,59 @@
+package org.wirl
+
+/**
+ * How far the Wirl keyboard moves a touch up before it finds its key, as a share of a row, learned from how this person
+ * types. Fingers land below where their owner aims, by an amount that differs from person to person; the keyboard
+ * starts at [START] and settles on the person's own offset.
+ *
+ * Each character typed gives a sample: how far below the key's centre the finger landed ([touched]). A sample counts only
+ * once the next key is anything but delete ([keyed]); a letter that was deleted straight away may have been the wrong
+ * key, so it teaches nothing. Kept on the phone only.
+ */
+class TouchLift(start: Float = START) {
+    var value: Float = start.coerceIn(MIN, MAX)
+        private set
+
+    private var touch: Float? = null
+    private var typed: Float? = null
+    private var samples = 0
+
+    /** A finger went down on a character key, [offset] rows below its centre (negative: above). */
+    fun touched(offset: Float) {
+        touch = offset
+    }
+
+    /** A key was typed. [delete] says whether it was delete, which throws away the last letter's sample. */
+    fun keyed(delete: Boolean) {
+        if (delete) {
+            typed = null
+            touch = null
+            return
+        }
+        typed?.let { learn(it) }
+        typed = touch
+        touch = null
+    }
+
+    private fun learn(offset: Float) {
+        // A wild touch (the finger slid, or landed between rows) says nothing about aim.
+        if (offset < -0.5f || offset > 0.5f) return
+        value = (value + RATE * (offset - value)).coerceIn(MIN, MAX)
+        samples++
+    }
+
+    /** True once every [SAVE_EVERY] samples, when the value is worth saving. */
+    fun takeSave(): Boolean {
+        if (samples < SAVE_EVERY) return false
+        samples = 0
+        return true
+    }
+
+    companion object {
+        const val START = 0.25f
+        const val MIN = 0f
+        const val MAX = 0.4f
+        /** Each sample moves the value this share of the way: about a hundred letters to settle. */
+        const val RATE = 0.02f
+        const val SAVE_EVERY = 20
+    }
+}
