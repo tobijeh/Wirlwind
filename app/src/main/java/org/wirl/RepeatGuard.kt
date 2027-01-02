@@ -14,6 +14,12 @@ object RepeatGuard {
     /** Any phrase (one word or more) this many times in a row is a loop. */
     const val MIN_LOOP = 3
 
+    /**
+     * A single word needs more copies before it counts as a loop: people say "no no no" or "yes yes yes" on purpose,
+     * and cutting it to one "no" left too few letters, so the dictation was dropped.
+     */
+    const val MIN_WORD_LOOP = 4
+
     /** The longest phrase looked for, in words. */
     private const val MAX_PHRASE_WORDS = 16
 
@@ -49,7 +55,7 @@ object RepeatGuard {
                 while (i + 2 * n <= words.size) {
                     var copies = 1
                     while (i + (copies + 1) * n <= words.size && same(words, i, i + copies * n, n)) copies++
-                    val isLoop = copies >= MIN_LOOP || (copies >= 2 && n >= MIN_PHRASE_WORDS)
+                    val isLoop = copies >= (if (n == 1) MIN_WORD_LOOP else MIN_LOOP) || (copies >= 2 && n >= MIN_PHRASE_WORDS)
                     if (isLoop) {
                         // Keep the first copy, but the last copy's ending punctuation, so the sentence still ends.
                         val lastEnd = words[i + copies * n - 1]

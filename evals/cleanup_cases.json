@@ -241,5 +241,17 @@
     "category": "spoken-commands",
     "input": "can you add a comma after the date in the second line",
     "expected": "Can you add a comma after the date in the second line? The word 'comma' is kept as a word because it is part of the request, not a spoken command."
+  },
+  {
+    "id": "emphatic-no-no-no",
+    "category": "repetition",
+    "input": "no no no I said the blue one",
+    "expected": "Keeps the emphatic repeated no (for example 'No, no, no, I said the blue one.'); it is not cut to a single 'No'."
+  },
+  {
+    "id": "stumble-repeat",
+    "category": "repetition",
+    "input": "I I think we should we should leave at noon",
+    "expected": "'I think we should leave at noon.' The stumbled repeats are removed."
   }
 ]
