@@ -9,7 +9,7 @@ import java.io.ByteArrayOutputStream
 
 /**
  * An image Ask Claude sends with an instruction: a screenshot or copied image from the clipboard ([AskContext]), or the
- * photo attached with the paperclip. Read only
+ * photo given with Ask's photo button. Read only
  * when Ask is used, sent only with that request, and never saved. It's scaled down so the long side is at most [MAX_SIDE] pixels, which keeps the text readable and the
  * request small.
  */
